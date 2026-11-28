@@ -45,6 +45,7 @@ export default function App() {
   const [problems, setProblems] = useState<PublicProblemSummary[]>([]);
   const [nationalUpdates, setNationalUpdates] = useState<NationalUpdate[]>([]);
   const [updateCategoryFilter, setUpdateCategoryFilter] = useState<UpdateCategory | 'all'>('all');
+  const [updateSearchQuery, setUpdateSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,6 +112,14 @@ export default function App() {
 
   const handleOpenUpdateCategory = (cat: UpdateCategory | 'all') => {
     setUpdateCategoryFilter(cat);
+    setUpdateSearchQuery('');
+    setActivePage('updates');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSearchUpdates = (query: string) => {
+    setUpdateCategoryFilter('all');
+    setUpdateSearchQuery(query.trim());
     setActivePage('updates');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -136,6 +145,7 @@ export default function App() {
           nationalUpdates={nationalUpdates}
           onNavigate={setActivePage}
           onOpenUpdateCategory={handleOpenUpdateCategory}
+          onSearchUpdates={handleSearchUpdates}
         />
       )}
 
@@ -146,6 +156,7 @@ export default function App() {
           province={province}
           onProvinceChange={setProvince}
           initialCategory={updateCategoryFilter}
+          initialSearch={updateSearchQuery}
         />
       )}
 
@@ -170,6 +181,10 @@ export default function App() {
           loading={loading}
           error={error}
           onRetry={() => void fetchPublicData()}
+          onSwitchCategory={(page) => {
+            setActivePage(page);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       )}
 

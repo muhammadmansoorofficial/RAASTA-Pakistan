@@ -59,6 +59,8 @@ export interface TranslationBundle {
     heroSubtitle: string;
     primaryCta: string;
     secondaryCta: string;
+    searchPlaceholder: string;
+    searchButton: string;
     quickStartTitle: string;
     quickStartSubtitle: string;
     quickCards: Array<{
@@ -150,6 +152,7 @@ export interface TranslationBundle {
     title: string;
     subtitle: string;
     lastSynced: string;
+    refresh: string;
     monitoredCount: string;
     deadlineFilterLabel: string;
     deadlineFilters: {
@@ -268,6 +271,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         'RAASTA Pakistan helps students, families, and workers navigate scholarships, government jobs, NADRA & Sindh documents, everyday bills, and civic complaints in Urdu and English—without middlemen or confusion.',
       primaryCta: 'Browse Sindh Document Guides',
       secondaryCta: 'Explore Scholarships',
+      searchPlaceholder: 'Search jobs, scholarships, NADRA, courses, or city...',
+      searchButton: 'Search Updates',
       quickStartTitle: 'What do you need help with today?',
       quickStartSubtitle: 'Simple starting points designed for every citizen.',
       quickCards: [
@@ -411,6 +416,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle:
         'Verified updates discovered from official Pakistani portals—classified into clear citizen categories in English, Urdu, and Roman Urdu.',
       lastSynced: 'Last Sync',
+      refresh: 'Refresh',
       monitoredCount: 'Sources Monitored',
       deadlineFilterLabel: 'Deadline Filter',
       deadlineFilters: {
@@ -528,6 +534,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
         'راستہ پاکستان عام شہریوں اور طلبہ کو اسکالرشپ، سرکاری ملازمتوں، نادرا و سندھ دستاویزات، روزمرہ حساب کتاب اور عوامی مسائل درج کرنے میں اردو اور انگریزی میں مدد دیتا ہے۔',
       primaryCta: 'سندھ دستاویزات گائیڈ دیکھیں',
       secondaryCta: 'اسکالرشپ دیکھیں',
+      searchPlaceholder: 'ملازمت، اسکالرشپ، نادرا، کورس یا شہر تلاش کریں...',
+      searchButton: 'تلاش کریں',
       quickStartTitle: 'آج آپ کو کس چیز میں مدد چاہیے؟',
       quickStartSubtitle: 'ہر شہری کے لیے آسان اور سیدھے راستے۔',
       quickCards: [
@@ -666,6 +674,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       subtitle:
         'پاکستان کے سرکاری پورٹلز سے حاصل کردہ مستند اعلانات — انگریزی، اردو اور آسان رومن اردو میں۔',
       lastSynced: 'آخری سنک',
+      refresh: 'تازہ کریں',
       monitoredCount: 'زیرِ نگرانی ذرائع',
       deadlineFilterLabel: 'آخری تاریخ فلٹر',
       deadlineFilters: {

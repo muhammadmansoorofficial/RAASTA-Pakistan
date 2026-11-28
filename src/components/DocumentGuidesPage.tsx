@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckSquare, ExternalLink, FileCheck2, Square } from 'lucide-react';
 import type { DocumentGuide, Language } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { safeExternalUrl } from '../utils/url';
 
 interface DocumentGuidesPageProps {
   language: Language;
@@ -95,8 +96,8 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
       {/* Guide Selector + Detail Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden">
-          <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden max-h-72 lg:max-h-none overflow-y-auto">
+          <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 sticky top-0">
             {t.guides.selectGuide}
           </div>
           {guides.map((guide) => {
@@ -121,7 +122,7 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
           })}
         </div>
 
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6">
+        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -140,7 +141,7 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
             </div>
 
             <a
-              href={activeGuide.officialUrl}
+              href={safeExternalUrl(activeGuide.officialUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg whitespace-nowrap shrink-0"

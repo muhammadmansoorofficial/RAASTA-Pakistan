@@ -45,7 +45,27 @@ export function isDeadlineExpired(deadline: string, referenceDate = new Date()):
 }
 
 export function normalizeCanonicalKey(title: string, sourceUrl: string): string {
-  const normUrl = sourceUrl.trim().toLowerCase().replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
+  let cleanUrl = sourceUrl.trim().toLowerCase();
+  try {
+    const parsed = new URL(sourceUrl.trim());
+    const trackingParams = [
+      'utm_source',
+      'utm_medium',
+      'utm_campaign',
+      'utm_term',
+      'utm_content',
+      'fbclid',
+      'gclid',
+      'mc_cid',
+      'mc_eid',
+    ];
+    for (const p of trackingParams) parsed.searchParams.delete(p);
+    parsed.hash = '';
+    cleanUrl = parsed.toString().toLowerCase();
+  } catch {
+    // fall back to trimmed string
+  }
+  const normUrl = cleanUrl.replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
   const normTitle = title
     .toLowerCase()
     .replace(/\(demo\)/gi, '')
@@ -143,15 +163,16 @@ function extractDeadlineFromText(text: string, explicitDeadline?: string): strin
     if (/^rolling$/i.test(trimmed)) return 'Rolling';
   }
 
-  // Match ISO YYYY-MM-DD near deadline words or standalone
-  const isoMatch = /(?:deadline|last date|closing date|apply before|due date)[:\s-]*(\d{4}-\d{2}-\d{2})/i.exec(
-    text,
-  );
+  // Match ISO YYYY-MM-DD near deadline words
+  const isoMatch =
+    /(?:deadline|last date(?: to apply| for submission)?|closing date|closes on|apply before|due date)[:\s-]*(\d{4}-\d{2}-\d{2})/i.exec(
+      text,
+    );
   if (isoMatch?.[1]) return isoMatch[1];
 
   // Match DD Month YYYY or Month DD, YYYY
   const textDateMatch =
-    /(?:deadline|last date|closing date|apply before|valid till|until)[:\s-]*([0-3]?\d\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d,?\s+\d{4})/i.exec(
+    /(?:deadline|last date(?: to apply| for submission)?|closing date|closes on|apply before|valid till|valid until|until)[:\s-]*([0-3]?\d\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+\d{4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d,?\s+\d{4})/i.exec(
       text,
     );
   if (textDateMatch?.[1]) {
@@ -163,7 +184,7 @@ function extractDeadlineFromText(text: string, explicitDeadline?: string): strin
 
   // Match DD/MM/YYYY or DD-MM-YYYY
   const dmyMatch =
-    /(?:deadline|last date|closing date|apply before)[:\s-]*([0-3]?\d)[/-]([01]?\d)[/-](20\d{2})/i.exec(
+    /(?:deadline|last date(?: to apply| for submission)?|closing date|closes on|apply before)[:\s-]*([0-3]?\d)[/-]([01]?\d)[/-](20\d{2})/i.exec(
       text,
     );
   if (dmyMatch) {

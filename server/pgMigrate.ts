@@ -675,6 +675,21 @@ export async function pgInsertAdminCredentialIfEmpty(
   return rows.length > 0;
 }
 
+export async function pgUpsertAdminCredential(
+  sql: NeonSql,
+  cred: AdminCredential,
+): Promise<void> {
+  await sql.query(
+    `INSERT INTO admin_credentials (id, salt, hash, created_at)
+     VALUES ('primary', $1, $2, $3)
+     ON CONFLICT (id) DO UPDATE SET
+       salt = EXCLUDED.salt,
+       hash = EXCLUDED.hash,
+       created_at = EXCLUDED.created_at`,
+    [cred.salt, cred.hash, cred.createdAt],
+  );
+}
+
 async function tableCount(sql: NeonSql, tableName: string): Promise<number> {
   const rows = await sql.query(`SELECT COUNT(*)::int AS count FROM ${tableName}`);
   return Number(rows[0]?.count ?? 0);

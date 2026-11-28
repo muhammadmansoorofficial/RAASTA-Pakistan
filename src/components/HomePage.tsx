@@ -9,6 +9,7 @@ import {
   FileCheck2,
   GraduationCap,
   MapPin,
+  Search,
   TriangleAlert,
 } from 'lucide-react';
 import type {
@@ -20,6 +21,7 @@ import type {
   UpdateCategory,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { safeExternalUrl } from '../utils/url';
 
 interface HomePageProps {
   language: Language;
@@ -29,6 +31,7 @@ interface HomePageProps {
   nationalUpdates: NationalUpdate[];
   onNavigate: (page: PageId) => void;
   onOpenUpdateCategory: (category: UpdateCategory | 'all') => void;
+  onSearchUpdates: (query: string) => void;
 }
 
 const HOME_UPDATE_SECTIONS: UpdateCategory[] = [
@@ -52,9 +55,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   nationalUpdates,
   onNavigate,
   onOpenUpdateCategory,
+  onSearchUpdates,
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [studentImgFailed, setStudentImgFailed] = useState(false);
+  const [heroSearch, setHeroSearch] = useState('');
   const ArrowIcon = language === 'ur' ? ArrowLeft : ArrowRight;
 
   const activeOpportunities = opportunities.filter((o) => o.status === 'active').slice(0, 4);
@@ -86,7 +91,33 @@ export const HomePage: React.FC<HomePageProps> = ({
             {t.home.heroSubtitle}
           </p>
 
-          <div className="flex flex-wrap items-center gap-4 pt-2">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSearchUpdates(heroSearch);
+            }}
+            className="flex flex-col sm:flex-row gap-2 pt-1 max-w-xl"
+          >
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+              <input
+                type="text"
+                value={heroSearch}
+                onChange={(e) => setHeroSearch(e.target.value)}
+                placeholder={t.home.searchPlaceholder}
+                aria-label={t.home.searchPlaceholder}
+                className="w-full ps-10 pe-3 py-2.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
+              />
+            </div>
+            <button
+              type="submit"
+              className="px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.home.searchButton}
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button
               type="button"
               onClick={() => onNavigate('guides')}
@@ -252,7 +283,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {t.common.viewDetails}
                     </button>
                     <a
-                      href={item.officialUrl}
+                      href={safeExternalUrl(item.officialUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={t.common.officialWebsite}
@@ -399,7 +430,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {t.common.viewDetails}
                     </button>
                     <a
-                      href={upd.sourceUrl}
+                      href={safeExternalUrl(upd.sourceUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={t.common.officialWebsite}

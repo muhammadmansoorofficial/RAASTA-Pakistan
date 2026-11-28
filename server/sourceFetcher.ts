@@ -114,12 +114,23 @@ export async function validateSafePublicUrl(
 function decodeHtmlEntities(input: string): string {
   return input
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&rsquo;|&lsquo;/gi, "'")
+    .replace(/&rdquo;|&ldquo;/gi, '"')
+    .replace(/&ndash;|&mdash;/gi, '-')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex: string) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec: string) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    });
 }
 
 function stripTags(input: string): string {
@@ -180,16 +191,75 @@ function detectsAccessRestriction(status: number, body: string): string | null {
   return null;
 }
 
+function extractAtomOrRssLink(block: string): string {
+  // Prefer Atom <link ... rel="alternate" ... href="..."> or <link href="..."> without rel="self"/"enclosure"
+  const linkTags = block.match(/<link\b[^>]*\/?>/gi) || [];
+  let fallbackHref = '';
+  for (const tag of linkTags) {
+    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch?.[1]) continue;
+    const relMatch = /\brel=["']([^"']+)["']/i.exec(tag);
+    const rel = relMatch?.[1]?.toLowerCase().trim() || '';
+    if (!rel || rel === 'alternate') {
+      return decodeHtmlEntities(hrefMatch[1]).trim();
+    }
+    if (!fallbackHref && rel !== 'self' && rel !== 'enclosure') {
+      fallbackHref = decodeHtmlEntities(hrefMatch[1]).trim();
+    }
+  }
+  if (fallbackHref) return fallbackHref;
+
+  const textLinkMatch = /<link[^>]*>([\s\S]*?)<\/link>/i.exec(block);
+  if (textLinkMatch?.[1]) {
+    return stripTags(textLinkMatch[1]);
+  }
+
+  const guidMatch = /<guid\b[^>]*isPermaLink=["']true["'][^>]*>([\s\S]*?)<\/guid>/i.exec(block);
+  if (guidMatch?.[1]) {
+    return stripTags(guidMatch[1]);
+  }
+  return '';
+}
+
+export function discoverAlternateFeedUrls(htmlBody: string, baseUrl: string): string[] {
+  const found: string[] = [];
+  const linkRegex = /<link\b[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = linkRegex.exec(htmlBody)) !== null && found.length < 3) {
+    const tag = match[0];
+    if (!/\brel=["'][^"']*\balternate\b[^"']*["']/i.test(tag)) continue;
+    if (
+      !/\btype=["']application\/(?:rss\+xml|atom\+xml|feed\+json|xml)["']/i.test(tag)
+    ) {
+      continue;
+    }
+    const hrefMatch = /\bhref=["']([^"']+)["']/i.exec(tag);
+    if (!hrefMatch?.[1]) continue;
+    const resolved = resolveItemUrl(decodeHtmlEntities(hrefMatch[1]), baseUrl);
+    if (resolved !== baseUrl && !found.includes(resolved)) {
+      found.push(resolved);
+    }
+  }
+  return found;
+}
+
+function isXmlFeedBody(body: string): boolean {
+  const head = body.slice(0, 4000).toLowerCase();
+  return head.includes('<rss') || head.includes('<feed') || head.includes('<rdf:rdf');
+}
+
 export function extractItemsFromBody(
   body: string,
   sourceType: MonitoredSource['sourceType'],
   baseUrl: string,
 ): RawDiscoveredItem[] {
   const items: RawDiscoveredItem[] = [];
+  const trimmed = body.trim();
 
-  if (sourceType === 'api') {
+  // Support JSON API & JSON Feed 1.x (even when sourceType is rss if feed returns application/feed+json)
+  if (sourceType === 'api' || (sourceType === 'rss' && trimmed.startsWith('{'))) {
     try {
-      const parsed = JSON.parse(body) as unknown;
+      const parsed = JSON.parse(trimmed) as unknown;
       const list = Array.isArray(parsed)
         ? parsed
         : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
@@ -198,18 +268,23 @@ export function extractItemsFromBody(
             ? (parsed as { data: unknown[] }).data
             : [];
 
-      for (const entry of list.slice(0, 15)) {
+      for (const entry of list.slice(0, 20)) {
         if (!entry || typeof entry !== 'object') continue;
         const rec = entry as Record<string, unknown>;
-        const title = String(rec.title ?? rec.name ?? '').trim();
-        const url = resolveItemUrl(String(rec.url ?? rec.link ?? baseUrl), baseUrl);
-        const content = stripTags(String(rec.description ?? rec.summary ?? rec.content ?? title));
+        const title = stripTags(String(rec.title ?? rec.name ?? '')).slice(0, 220);
+        const url = resolveItemUrl(
+          String(rec.url ?? rec.external_url ?? rec.link ?? baseUrl),
+          baseUrl,
+        );
+        const content = stripTags(
+          String(rec.content_text ?? rec.content_html ?? rec.description ?? rec.summary ?? rec.content ?? title),
+        );
         const publishedDate = normalizeIsoDate(
-          String(rec.publishedAt ?? rec.publishedDate ?? rec.date ?? ''),
+          String(rec.date_published ?? rec.publishedAt ?? rec.publishedDate ?? rec.date ?? ''),
         );
         if (title) {
           items.push({
-            title: title.slice(0, 220),
+            title,
             url,
             content: content.slice(0, 2000),
             publishedDate,
@@ -217,33 +292,45 @@ export function extractItemsFromBody(
           });
         }
       }
-      return items;
+      if (items.length > 0 || sourceType === 'api') {
+        return items;
+      }
     } catch {
-      return [];
+      if (sourceType === 'api') return [];
     }
   }
 
-  if (sourceType === 'rss' || body.includes('<rss') || body.includes('<feed')) {
+  if (isXmlFeedBody(trimmed)) {
     const itemRegex = /<(?:item|entry)\b[^>]*>([\s\S]*?)<\/(?:item|entry)>/gi;
     let match: RegExpExecArray | null;
-    while ((match = itemRegex.exec(body)) !== null && items.length < 15) {
+    while ((match = itemRegex.exec(trimmed)) !== null && items.length < 20) {
       const block = match[1];
       const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(block);
-      const linkMatch =
-        /<link[^>]*href=["']([^"']+)["'][^>]*\/?>/i.exec(block) ||
-        /<link[^>]*>([\s\S]*?)<\/link>/i.exec(block);
+      const rawLink = extractAtomOrRssLink(block);
+      const encodedMatch = /<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i.exec(block);
       const descMatch =
-        /<(?:description|summary|content)[^>]*>([\s\S]*?)<\/(?:description|summary|content)>/i.exec(
-          block,
-        );
+        encodedMatch ||
+        /<(description|summary|content)[^>]*>([\s\S]*?)<\/\1>/i.exec(block);
+      const rawDesc = encodedMatch ? encodedMatch[1] : descMatch?.[2] ?? '';
       const dateMatch =
         /<(?:pubDate|published|updated|dc:date)[^>]*>([\s\S]*?)<\/(?:pubDate|published|updated|dc:date)>/i.exec(
           block,
         );
+      const categories: string[] = [];
+      const catRegex = /<category\b[^>]*>([\s\S]*?)<\/category>/gi;
+      let catMatch: RegExpExecArray | null;
+      while ((catMatch = catRegex.exec(block)) !== null && categories.length < 5) {
+        const cleanedCat = stripTags(catMatch[1]);
+        if (cleanedCat) categories.push(cleanedCat);
+      }
 
       const title = stripTags(titleMatch?.[1] ?? '').slice(0, 220);
-      const url = resolveItemUrl(stripTags(linkMatch?.[1] ?? baseUrl), baseUrl);
-      const content = stripTags(descMatch?.[1] ?? title).slice(0, 2000);
+      const url = resolveItemUrl(rawLink || baseUrl, baseUrl);
+      const descText = stripTags(rawDesc || title);
+      const content = (categories.length > 0 && descText
+        ? `${descText} [${categories.join(', ')}]`
+        : descText || title
+      ).slice(0, 2000);
       const publishedDate = normalizeIsoDate(stripTags(dateMatch?.[1] ?? ''));
       if (title) {
         items.push({ title, url, content, publishedDate });
@@ -312,6 +399,86 @@ export function extractItemsFromBody(
   return items;
 }
 
+const robotsCache = new Map<string, { disallowed: boolean; expiresAt: number }>();
+
+async function isRobotsDisallowed(origin: string): Promise<boolean> {
+  const cached = robotsCache.get(origin);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.disallowed;
+  }
+  let disallowed = false;
+  try {
+    const robotsUrl = new URL('/robots.txt', origin).toString();
+    const robotsRes = await fetch(robotsUrl, {
+      method: 'GET',
+      headers: { 'User-Agent': 'RAASTA-Pakistan-CivicMonitor/1.0' },
+      signal: AbortSignal.timeout(1500),
+    });
+    if (robotsRes.ok) {
+      const robotsTxt = await robotsRes.text();
+      if (/user-agent:\s*\*[\s\S]*?disallow:\s*\/\s*$/im.test(robotsTxt)) {
+        disallowed = true;
+      }
+    }
+  } catch {
+    // robots.txt unavailable or timed out; continue to direct fetch check
+  }
+  robotsCache.set(origin, { disallowed, expiresAt: Date.now() + 5 * 60 * 1000 });
+  return disallowed;
+}
+
+async function safeFetchPage(
+  targetUrl: string,
+  timeoutMs = 4500,
+): Promise<
+  | { ok: true; finalUrl: string; status: number; statusText: string; body: string }
+  | { ok: false; skipped?: boolean; error: string }
+> {
+  try {
+    const res = await fetch(targetUrl, {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'RAASTA-Pakistan-CivicMonitor/1.0 (+https://pakistan.gov.pk)',
+        Accept: 'application/rss+xml, application/atom+xml, application/xml, application/feed+json, application/json, text/html;q=0.9',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    const finalUrl = res.url || targetUrl;
+    if (finalUrl !== targetUrl) {
+      const redirSafety = await validateSafePublicUrl(finalUrl);
+      if (!redirSafety.safe) {
+        return {
+          ok: false,
+          error: `Blocked unsafe redirect destination: ${redirSafety.reason || 'restricted host'}`,
+        };
+      }
+    }
+
+    const body = await res.text();
+    const restricted = detectsAccessRestriction(res.status, body);
+    if (restricted) {
+      return { ok: false, skipped: true, error: restricted };
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: `HTTP ${res.status} (${res.statusText || 'Request failed'})`,
+      };
+    }
+
+    return { ok: true, finalUrl, status: res.status, statusText: res.statusText, body };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Network fetch error';
+    return {
+      ok: false,
+      error: msg.includes('abort') || msg.includes('timeout') ? `Connection timed out (${Math.round(timeoutMs / 100) / 10}s).` : msg,
+    };
+  }
+}
+
 export async function fetchSourceAnnouncements(source: MonitoredSource): Promise<SourceFetchOutcome> {
   const safety = await validateSafePublicUrl(source.url);
   if (!safety.safe || !safety.url) {
@@ -322,81 +489,46 @@ export async function fetchSourceAnnouncements(source: MonitoredSource): Promise
     };
   }
 
-  // Respect robots.txt disallow for root if reachable quickly
-  try {
-    const robotsUrl = new URL('/robots.txt', safety.url.origin).toString();
-    const robotsRes = await fetch(robotsUrl, {
-      method: 'GET',
-      headers: { 'User-Agent': 'RAASTA-Pakistan-CivicMonitor/1.0' },
-      signal: AbortSignal.timeout(3000),
-    });
-    if (robotsRes.ok) {
-      const robotsTxt = await robotsRes.text();
-      if (/user-agent:\s*\*[\s\S]*?disallow:\s*\/\s*$/im.test(robotsTxt)) {
-        return {
-          status: 'skipped',
-          error: 'Portal robots.txt disallows automated indexing (honoring policy).',
-          items: [],
-        };
-      }
-    }
-  } catch {
-    // robots.txt unavailable or timed out; continue to direct fetch check
-  }
-
-  try {
-    const res = await fetch(safety.url.toString(), {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'RAASTA-Pakistan-CivicMonitor/1.0 (+https://pakistan.gov.pk)',
-        Accept: 'application/rss+xml, application/xml, application/json, text/html;q=0.9',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(6500),
-    });
-
-    // Re-validate final redirected URL against SSRF
-    if (res.url && res.url !== safety.url.toString()) {
-      const redirectCheck = validateUrlFormat(res.url);
-      if (!redirectCheck.valid) {
-        return {
-          status: 'error',
-          error: `Blocked unsafe redirect target: ${redirectCheck.reason}`,
-          items: [],
-        };
-      }
-    }
-
-    const body = await res.text();
-    const restricted = detectsAccessRestriction(res.status, body);
-    if (restricted) {
-      return {
-        status: 'skipped',
-        error: restricted,
-        items: [],
-      };
-    }
-
-    if (!res.ok) {
-      return {
-        status: 'error',
-        error: `HTTP ${res.status} (${res.statusText || 'Request failed'})`,
-        items: [],
-      };
-    }
-
-    const items = extractItemsFromBody(body, source.sourceType, safety.url.toString());
+  if (await isRobotsDisallowed(safety.url.origin)) {
     return {
-      status: 'ok',
-      error: null,
-      items,
-    };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Network fetch error';
-    return {
-      status: 'error',
-      error: msg.includes('abort') || msg.includes('timeout') ? 'Connection timed out (6.5s).' : msg,
+      status: 'skipped',
+      error: 'Portal robots.txt disallows automated indexing (honoring policy).',
       items: [],
     };
   }
+
+  const fetched = await safeFetchPage(safety.url.toString(), 4500);
+  if (!fetched.ok) {
+    return {
+      status: fetched.skipped ? 'skipped' : 'error',
+      error: fetched.error,
+      items: [],
+    };
+  }
+
+  // If source is RSS or HTML, check for <link rel="alternate" type="application/rss+xml|atom+xml">
+  if (
+    (source.sourceType === 'rss' || source.sourceType === 'html') &&
+    !isXmlFeedBody(fetched.body)
+  ) {
+    const discoveredFeeds = discoverAlternateFeedUrls(fetched.body, fetched.finalUrl);
+    for (const feedUrl of discoveredFeeds) {
+      const feedSafety = await validateSafePublicUrl(feedUrl);
+      if (!feedSafety.safe) continue;
+      const feedRes = await safeFetchPage(feedUrl, 4000);
+      if (feedRes.ok) {
+        const feedItems = extractItemsFromBody(feedRes.body, 'rss', feedRes.finalUrl);
+        if (feedItems.length > 0) {
+          return { status: 'ok', error: null, items: feedItems };
+        }
+      }
+    }
+  }
+
+  const items = extractItemsFromBody(fetched.body, source.sourceType, fetched.finalUrl);
+  return {
+    status: 'ok',
+    error: null,
+    items,
+  };
 }

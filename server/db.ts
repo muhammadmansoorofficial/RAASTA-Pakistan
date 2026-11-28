@@ -20,6 +20,7 @@ import {
   pgInsertAuditLog,
   pgInsertContactMessage,
   pgSaveSyncEngineState,
+  pgUpsertAdminCredential,
   pgUpsertGuide,
   pgUpsertMonitoredSource,
   pgUpsertNationalUpdate,
@@ -447,6 +448,17 @@ export async function claimAdminCredential(cred: AdminCredential): Promise<boole
   return pgInsertAdminCredentialIfEmpty(getSql(), cred);
 }
 
+export async function upsertAdminCredential(cred: AdminCredential): Promise<void> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    await mutateLocalDb((db) => {
+      db.adminCredential = cred;
+    });
+    return;
+  }
+  await pgUpsertAdminCredential(getSql(), cred);
+}
+
 export async function insertOpportunity(item: Opportunity): Promise<void> {
   await initDb();
   if (getDbMode() === 'local_json') {
@@ -759,8 +771,23 @@ export function hashPassword(password: string): { salt: string; hash: string } {
 }
 
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
-  const derived = crypto.scryptSync(password, salt, 64);
-  const expected = Buffer.from(expectedHash, 'hex');
-  if (derived.length !== expected.length) return false;
-  return crypto.timingSafeEqual(derived, expected);
+  const cleanSalt = typeof salt === 'string' ? salt.trim() : '';
+  const cleanHash = typeof expectedHash === 'string' ? expectedHash.trim() : '';
+  if (
+    typeof password !== 'string' ||
+    !password ||
+    !cleanSalt ||
+    !/^[0-9a-f]+$/i.test(cleanHash) ||
+    cleanHash.length % 2 !== 0
+  ) {
+    return false;
+  }
+  try {
+    const derived = crypto.scryptSync(password, cleanSalt, 64);
+    const expected = Buffer.from(cleanHash, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
 }

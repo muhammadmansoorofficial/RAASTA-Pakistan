@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, Plus, Search, X } from 'lucide-react';
-import type { Language, Opportunity, OpportunityCategory, Province } from '../types';
+import type { Language, Opportunity, OpportunityCategory, PageId, Province } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { safeExternalUrl } from '../utils/url';
 
 interface OpportunitiesPageProps {
   category: OpportunityCategory;
@@ -12,7 +13,15 @@ interface OpportunitiesPageProps {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  onSwitchCategory?: (page: PageId) => void;
 }
+
+const CATEGORY_TABS: Array<{ cat: OpportunityCategory; page: PageId }> = [
+  { cat: 'scholarship', page: 'scholarships' },
+  { cat: 'job', page: 'jobs' },
+  { cat: 'internship', page: 'internships' },
+  { cat: 'course', page: 'courses' },
+];
 
 export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
   category,
@@ -23,6 +32,7 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
   loading,
   error,
   onRetry,
+  onSwitchCategory,
 }) => {
   const [search, setSearch] = useState('');
   const [educationFilter, setEducationFilter] = useState<string>('All');
@@ -142,18 +152,51 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
         {t.demoBanner}
       </div>
 
+      {/* Quick Cross-Category Tabs for Mobile & Desktop */}
+      {onSwitchCategory && (
+        <div className="flex sm:flex-wrap items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+          {CATEGORY_TABS.map((tab) => {
+            const active = category === tab.cat;
+            return (
+              <button
+                key={tab.page}
+                type="button"
+                onClick={() => onSwitchCategory(tab.page)}
+                className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {t.nav[tab.page]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Search & Filters */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-6 relative">
-            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5" />
+            <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t.common.searchPlaceholder}
-              className="w-full ps-10 pe-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
+              className="w-full ps-10 pe-9 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label={t.common.resetFilters}
+                className="absolute top-1/2 -translate-y-1/2 end-2.5 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="md:col-span-3">
@@ -284,7 +327,7 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
                   {t.common.viewDetails}
                 </button>
                 <a
-                  href={item.officialUrl}
+                  href={safeExternalUrl(item.officialUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg whitespace-nowrap"
@@ -385,7 +428,7 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
                 {t.common.close}
               </button>
               <a
-                href={selectedItem.officialUrl}
+                href={safeExternalUrl(selectedItem.officialUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg"

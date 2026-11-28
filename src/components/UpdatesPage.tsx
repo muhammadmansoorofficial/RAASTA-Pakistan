@@ -17,6 +17,7 @@ import type {
   UpdateCategory,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { safeExternalUrl } from '../utils/url';
 
 interface UpdatesPageProps {
   language: Language;
@@ -24,6 +25,7 @@ interface UpdatesPageProps {
   province: Province;
   onProvinceChange: (province: Province) => void;
   initialCategory?: UpdateCategory | 'all';
+  initialSearch?: string;
 }
 
 const ALL_CATEGORIES: Array<UpdateCategory | 'all'> = [
@@ -40,16 +42,6 @@ const ALL_CATEGORIES: Array<UpdateCategory | 'all'> = [
   'citizen_services',
 ];
 
-function safeExternalUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
-  } catch {
-    // ignore invalid url
-  }
-  return '#';
-}
-
 function formatDateTimeShort(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -63,12 +55,14 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
   province,
   onProvinceChange,
   initialCategory = 'all',
+  initialSearch = '',
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<UpdateCategory | 'all'>(initialCategory);
   const [deadlineFilter, setDeadlineFilter] = useState<
     'all' | 'active' | 'closing_soon' | 'rolling' | 'expired'
   >('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
 
   const [updates, setUpdates] = useState<NationalUpdate[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -95,6 +89,18 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
   }, [initialCategory]);
 
   useEffect(() => {
+    setSearchQuery(initialSearch);
+    setDebouncedSearch(initialSearch);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
     try {
       const savedCats = localStorage.getItem('raasta-notif-cats');
       const savedProv = localStorage.getItem('raasta-notif-prov') as Province | null;
@@ -116,7 +122,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
       if (selectedCategory !== 'all') params.set('category', selectedCategory);
       if (province !== 'All') params.set('province', province);
       if (deadlineFilter !== 'all') params.set('deadlineFilter', deadlineFilter);
-      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
 
       const res = await fetch(`/api/updates?${params.toString()}`);
       if (!res.ok) throw new Error('Unable to load National Updates.');
@@ -133,7 +139,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [selectedCategory, province, deadlineFilter, searchQuery]);
+  }, [selectedCategory, province, deadlineFilter, debouncedSearch]);
 
   useEffect(() => {
     void loadUpdates();
@@ -260,18 +266,29 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setNotifOpen((v) => !v)}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            notifOpen
-              ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
-              : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
-          }`}
-        >
-          <Bell className="w-4 h-4" />
-          <span>{t.updates.notificationsTitle}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void loadUpdates()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+          >
+            <RotateCcw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{t.updates.refresh}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setNotifOpen((v) => !v)}
+            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              notifOpen
+                ? 'bg-emerald-700 text-white border-emerald-700 dark:bg-emerald-600 dark:border-emerald-600'
+                : 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+            }`}
+          >
+            <Bell className="w-4 h-4" />
+            <span>{t.updates.notificationsTitle}</span>
+          </button>
+        </div>
       </div>
 
       {/* Citizen Notification Preferences & Matched Alerts Panel */}
@@ -426,8 +443,21 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t.common.searchPlaceholder}
-              className="w-full ps-9 pe-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-2 focus:outline-emerald-700"
+              className="w-full ps-9 pe-9 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:outline-2 focus:outline-emerald-700"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDebouncedSearch('');
+                }}
+                aria-label={t.common.resetFilters}
+                className="absolute top-1/2 -translate-y-1/2 end-2.5 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="md:col-span-3">
@@ -467,7 +497,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
         </div>
 
         {/* 10 National Update Categories Strip */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex sm:flex-wrap gap-1.5 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0">
           {ALL_CATEGORIES.map((cat) => {
             const active = selectedCategory === cat;
             return (
@@ -475,7 +505,7 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700'
                     : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'

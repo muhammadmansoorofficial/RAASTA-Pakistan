@@ -58,6 +58,16 @@ function formatStamp(iso: string | null): string {
   return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} UTC`;
 }
 
+function safeExternalUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
+  } catch {
+    // ignore invalid url
+  }
+  return '#';
+}
+
 export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDataChanged }) => {
   const [stats, setStats] = useState<SyncEngineStats | null>(null);
   const [sources, setSources] = useState<MonitoredSource[]>([]);
@@ -78,9 +88,24 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
   const [sourceForm, setSourceForm] = useState(EMPTY_SOURCE_FORM);
   const [sourceErr, setSourceErr] = useState<string | null>(null);
   const [savingSource, setSavingSource] = useState(false);
+  const [syncingSourceId, setSyncingSourceId] = useState<string | null>(null);
+
+  // Edit Update Modal
+  const [editingUpdate, setEditingUpdate] = useState<NationalUpdate | null>(null);
+  const [editUpdateTitle, setEditUpdateTitle] = useState('');
+  const [editUpdateSummary, setEditUpdateSummary] = useState('');
+  const [editUpdateDeadline, setEditUpdateDeadline] = useState('');
+  const [editUpdateCategory, setEditUpdateCategory] = useState<UpdateCategory>('gov_jobs');
+  const [editUpdateProvince, setEditUpdateProvince] = useState<Province>('Federal');
+  const [editUpdateStatus, setEditUpdateStatus] =
+    useState<UpdateVerificationStatus>('pending_verification');
+  const [savingUpdate, setSavingUpdate] = useState(false);
 
   // Ingest / Test Form
   const [ingestSourceId, setIngestSourceId] = useState('');
+  const [ingestMode, setIngestMode] = useState<'single' | 'feed'>('single');
+  const [ingestFeedType, setIngestFeedType] = useState<SourceType>('rss');
+  const [ingestRawFeedBody, setIngestRawFeedBody] = useState('');
   const [ingestTitle, setIngestTitle] = useState('');
   const [ingestUrl, setIngestUrl] = useState('https://spsc.gos.pk/');
   const [ingestDeadline, setIngestDeadline] = useState('2026-12-30');
@@ -197,6 +222,49 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
     }
   };
 
+  const openEditUpdateModal = (item: NationalUpdate) => {
+    setEditingUpdate(item);
+    setEditUpdateTitle(item.titleEn);
+    setEditUpdateSummary(item.summaryEn);
+    setEditUpdateDeadline(item.deadline);
+    setEditUpdateCategory(item.category);
+    setEditUpdateProvince(item.province);
+    setEditUpdateStatus(item.status);
+  };
+
+  const handleSaveUpdateEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUpdate) return;
+    setSavingUpdate(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/engine/updates/${editingUpdate.id}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          titleEn: editUpdateTitle,
+          summaryEn: editUpdateSummary,
+          deadline: editUpdateDeadline,
+          category: editUpdateCategory,
+          province: editUpdateProvince,
+          status: editUpdateStatus,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not update announcement.');
+      setEditingUpdate(null);
+      await loadOverview();
+      onDataChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to save announcement.');
+    } finally {
+      setSavingUpdate(false);
+    }
+  };
+
   const openCreateSource = () => {
     setSourceErr(null);
     setSourceForm(EMPTY_SOURCE_FORM);
@@ -272,37 +340,89 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
     }
   };
 
+  const handleSyncSingleSource = async (src: MonitoredSource) => {
+    setSyncingSourceId(src.id);
+    setSyncMessage(null);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/engine/sources/${src.id}/sync`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as {
+        summary?: string;
+        stats?: SyncEngineStats;
+        sources?: MonitoredSource[];
+        updates?: NationalUpdate[];
+        auditLogs?: AuditLogEntry[];
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || 'Source sync failed.');
+      if (data.stats) setStats(data.stats);
+      if (data.sources) setSources(data.sources);
+      if (data.updates) setUpdates(data.updates);
+      if (data.auditLogs) setAuditLogs(data.auditLogs);
+      if (data.summary) setSyncMessage(data.summary);
+      onDataChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Source sync failed.');
+    } finally {
+      setSyncingSourceId(null);
+    }
+  };
+
   const handleIngestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIngesting(true);
     setIngestResultMsg(null);
     setError(null);
     try {
+      const payload =
+        ingestMode === 'feed'
+          ? {
+              sourceId: ingestSourceId,
+              sourceType: ingestFeedType,
+              rawFeedBody: ingestRawFeedBody,
+              isDemo: ingestIsDemo,
+            }
+          : {
+              sourceId: ingestSourceId,
+              title: ingestTitle,
+              url: ingestUrl,
+              explicitDeadline: ingestDeadline,
+              content: ingestContent,
+              isDemo: ingestIsDemo,
+            };
+
       const res = await fetch('/api/admin/engine/ingest', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          sourceId: ingestSourceId,
-          title: ingestTitle,
-          url: ingestUrl,
-          explicitDeadline: ingestDeadline,
-          content: ingestContent,
-          isDemo: ingestIsDemo,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = (await res.json()) as {
         result?: { outcome: string; reason?: string; update?: NationalUpdate };
+        results?: Array<{ outcome: string; update?: NationalUpdate }>;
         error?: string;
       };
       if (!res.ok) throw new Error(data.error || 'Ingestion failed.');
-      const outcome = data.result?.outcome || 'processed';
-      const status = data.result?.update?.status;
-      setIngestResultMsg(
-        `Pipeline result: ${outcome.toUpperCase()}${status ? ` (Status: ${status})` : ''}${data.result?.reason ? ` — ${data.result.reason}` : ''}`,
-      );
+
+      if (data.results) {
+        const created = data.results.filter((r) => r.outcome === 'created').length;
+        const dupes = data.results.filter((r) => r.outcome === 'duplicate').length;
+        const updated = data.results.filter((r) => r.outcome === 'deadline_updated').length;
+        setIngestResultMsg(
+          `Feed processed (${data.results.length} entries): ${created} new, ${updated} updated, ${dupes} duplicates skipped.`,
+        );
+      } else {
+        const outcome = data.result?.outcome || 'processed';
+        const status = data.result?.update?.status;
+        setIngestResultMsg(
+          `Pipeline result: ${outcome.toUpperCase()}${status ? ` (Status: ${status})` : ''}${data.result?.reason ? ` — ${data.result.reason}` : ''}`,
+        );
+      }
       await loadOverview();
       onDataChanged();
     } catch (err) {
@@ -362,6 +482,9 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
           {stats?.lastRunSummary && (
             <p className="text-xs text-slate-600 dark:text-slate-400 pt-1">{stats.lastRunSummary}</p>
           )}
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Schedule: Vercel Cron daily at 06:00 UTC (<code className="font-mono">/api/cron/sync</code>) + local interval runner.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -598,8 +721,16 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
                         <span>Expire</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => openEditUpdateModal(item)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-md cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
                     <a
-                      href={item.sourceUrl}
+                      href={safeExternalUrl(item.sourceUrl)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
@@ -669,6 +800,17 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  disabled={syncingSourceId === src.id}
+                  onClick={() => void handleSyncSingleSource(src)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-md cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${syncingSourceId === src.id ? 'animate-spin' : ''}`}
+                  />
+                  <span>{syncingSourceId === src.id ? 'Syncing...' : 'Sync'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => void handleToggleSource(src, { enabled: !src.enabled })}
                   className={`px-2.5 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
                     src.enabled
@@ -706,13 +848,39 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
           onSubmit={handleIngestSubmit}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4"
         >
-          <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Process Announcement Through National Update Pipeline
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Runs deterministic rule-based extraction, duplicate hash check, deadline change detection, expiry check, and validation rules.
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Process Announcement Through National Update Pipeline
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Runs deterministic rule-based extraction, duplicate hash check, deadline change detection, expiry check, and validation rules.
+              </p>
+            </div>
+            <div className="p-1 bg-slate-100 dark:bg-slate-800 rounded-lg flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIngestMode('single')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
+                  ingestMode === 'single'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                Single Notice
+              </button>
+              <button
+                type="button"
+                onClick={() => setIngestMode('feed')}
+                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
+                  ingestMode === 'feed'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                RSS / Atom / JSON Feed
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -734,52 +902,84 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
                 ))}
               </select>
             </div>
-            <div>
-              <label className={labelClass}>Original Announcement URL</label>
-              <input
-                required
-                type="url"
-                value={ingestUrl}
-                onChange={(e) => setIngestUrl(e.target.value)}
-                className={inputClass}
-              />
-            </div>
+            {ingestMode === 'feed' ? (
+              <div>
+                <label className={labelClass}>Feed Payload Format</label>
+                <select
+                  value={ingestFeedType}
+                  onChange={(e) => setIngestFeedType(e.target.value as SourceType)}
+                  className={inputClass}
+                >
+                  <option value="rss">RSS / Atom XML</option>
+                  <option value="api">JSON API / JSON Feed</option>
+                  <option value="sitemap">XML Sitemap</option>
+                  <option value="html">HTML Page</option>
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className={labelClass}>Original Announcement URL</label>
+                <input
+                  required
+                  type="url"
+                  value={ingestUrl}
+                  onChange={(e) => setIngestUrl(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className={labelClass}>Announcement Title</label>
-              <input
-                required
-                type="text"
-                value={ingestTitle}
-                onChange={(e) => setIngestTitle(e.target.value)}
-                placeholder="e.g. SPSC Medical Officer & Lecturer Recruitment Notice"
-                className={inputClass}
-              />
-            </div>
+          {ingestMode === 'feed' ? (
             <div>
-              <label className={labelClass}>Deadline (YYYY-MM-DD or Rolling)</label>
-              <input
-                type="text"
-                value={ingestDeadline}
-                onChange={(e) => setIngestDeadline(e.target.value)}
-                className={inputClass}
+              <label className={labelClass}>Paste RSS / Atom XML or JSON Feed Payload</label>
+              <textarea
+                required
+                rows={6}
+                value={ingestRawFeedBody}
+                onChange={(e) => setIngestRawFeedBody(e.target.value)}
+                placeholder="<rss version='2.0'><channel><item><title>...</title><link>https://...</link><description>...</description></item></channel></rss>"
+                className={`${inputClass} font-mono text-xs`}
               />
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>Announcement Title</label>
+                  <input
+                    required
+                    type="text"
+                    value={ingestTitle}
+                    onChange={(e) => setIngestTitle(e.target.value)}
+                    placeholder="e.g. SPSC Medical Officer & Lecturer Recruitment Notice"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Deadline (YYYY-MM-DD or Rolling)</label>
+                  <input
+                    type="text"
+                    value={ingestDeadline}
+                    onChange={(e) => setIngestDeadline(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className={labelClass}>Raw Official Announcement Content</label>
-            <textarea
-              required
-              rows={4}
-              value={ingestContent}
-              onChange={(e) => setIngestContent(e.target.value)}
-              placeholder="Paste official notice text including eligibility, target province/cities, and explicit fee if mentioned..."
-              className={inputClass}
-            />
-          </div>
+              <div>
+                <label className={labelClass}>Raw Official Announcement Content</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={ingestContent}
+                  onChange={(e) => setIngestContent(e.target.value)}
+                  placeholder="Paste official notice text including eligibility, target province/cities, and explicit fee if mentioned..."
+                  className={inputClass}
+                />
+              </div>
+            </>
+          )}
 
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
             <input
@@ -978,6 +1178,125 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
                   className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
                 >
                   {savingSource ? 'Saving...' : 'Save Source'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit National Update Modal */}
+      {editingUpdate && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Edit National Update
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingUpdate(null)}
+                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveUpdateEdit} className="space-y-3">
+              <div>
+                <label className={labelClass}>Title (English)</label>
+                <input
+                  required
+                  type="text"
+                  value={editUpdateTitle}
+                  onChange={(e) => setEditUpdateTitle(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className={labelClass}>Category</label>
+                  <select
+                    value={editUpdateCategory}
+                    onChange={(e) => setEditUpdateCategory(e.target.value as UpdateCategory)}
+                    className={inputClass}
+                  >
+                    {UPDATE_CATEGORIES.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Province</label>
+                  <select
+                    value={editUpdateProvince}
+                    onChange={(e) => setEditUpdateProvince(e.target.value as Province)}
+                    className={inputClass}
+                  >
+                    <option value="All">All Pakistan</option>
+                    <option value="Federal">Federal</option>
+                    <option value="Sindh">Sindh</option>
+                    <option value="Punjab">Punjab</option>
+                    <option value="Khyber Pakhtunkhwa">Khyber Pakhtunkhwa</option>
+                    <option value="Balochistan">Balochistan</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Verification Status</label>
+                  <select
+                    value={editUpdateStatus}
+                    onChange={(e) =>
+                      setEditUpdateStatus(e.target.value as UpdateVerificationStatus)
+                    }
+                    className={inputClass}
+                  >
+                    <option value="auto_published">Auto-Published</option>
+                    <option value="approved">Approved</option>
+                    <option value="pending_verification">Pending Verification</option>
+                    <option value="expired">Expired</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Deadline (YYYY-MM-DD / Rolling / Not specified)</label>
+                <input
+                  type="text"
+                  value={editUpdateDeadline}
+                  onChange={(e) => setEditUpdateDeadline(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Summary (English)</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={editUpdateSummary}
+                  onChange={(e) => setEditUpdateSummary(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUpdate(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingUpdate}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {savingUpdate ? 'Saving...' : 'Save Changes'}
                 </button>
               </div>
             </form>

@@ -4,6 +4,7 @@ import {
   Clock,
   Edit3,
   ExternalLink,
+  KeyRound,
   LogOut,
   Plus,
   ShieldCheck,
@@ -35,7 +36,19 @@ type AdminTab = 'engine' | 'opportunities' | 'guides' | 'problems' | 'messages';
 interface AdminStatusResponse {
   needsSetup: boolean;
   usesEnvPasscode: boolean;
+  hasDbCredential?: boolean;
+  hasRecoveryToken: boolean;
   authenticated: boolean;
+}
+
+function safeExternalUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
+  } catch {
+    // ignore invalid url
+  }
+  return '#';
 }
 
 const EMPTY_FORM = {
@@ -68,7 +81,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmInput, setConfirmInput] = useState('');
   const [authErr, setAuthErr] = useState<string | null>(null);
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+
+  const [resetMode, setResetMode] = useState(false);
+  const [resetTokenInput, setResetTokenInput] = useState('');
+  const [resetNewPass, setResetNewPass] = useState('');
+  const [resetConfirmPass, setResetConfirmPass] = useState('');
+  const [resetSubmitting, setResetSubmitting] = useState(false);
+
+  const [changePassOpen, setChangePassOpen] = useState(false);
+  const [currentPassInput, setCurrentPassInput] = useState('');
+  const [newPassInput, setNewPassInput] = useState('');
+  const [confirmNewPassInput, setConfirmNewPassInput] = useState('');
+  const [changePassErr, setChangePassErr] = useState<string | null>(null);
+  const [changePassMsg, setChangePassMsg] = useState<string | null>(null);
+  const [changingPass, setChangingPass] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>('opportunities');
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
@@ -181,6 +209,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthErr(null);
+    setAuthMsg(null);
     try {
       const res = await fetch('/api/admin/login', {
         method: 'POST',
@@ -193,6 +222,83 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       setToken(data.token);
     } catch (err) {
       setAuthErr(err instanceof Error ? err.message : 'Login failed.');
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthErr(null);
+    setAuthMsg(null);
+    if (resetNewPass.length < 8) {
+      setAuthErr('New password must be at least 8 characters.');
+      return;
+    }
+    if (resetNewPass !== resetConfirmPass) {
+      setAuthErr('Passwords do not match.');
+      return;
+    }
+    setResetSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resetToken: resetTokenInput.trim(),
+          newPassword: resetNewPass,
+        }),
+      });
+      const data = (await res.json()) as { token?: string; message?: string; error?: string };
+      if (!res.ok || !data.token) throw new Error(data.error || 'Password reset failed.');
+      setResetTokenInput('');
+      setResetNewPass('');
+      setResetConfirmPass('');
+      setResetMode(false);
+      setAuthMsg(data.message || 'Password reset successfully.');
+      setToken(data.token);
+    } catch (err) {
+      setAuthErr(err instanceof Error ? err.message : 'Reset error');
+    } finally {
+      setResetSubmitting(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setChangePassErr(null);
+    setChangePassMsg(null);
+    if (newPassInput.length < 8) {
+      setChangePassErr('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassInput !== confirmNewPassInput) {
+      setChangePassErr('New passwords do not match.');
+      return;
+    }
+    setChangingPass(true);
+    try {
+      const res = await fetch('/api/admin/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          currentPassword: currentPassInput,
+          newPassword: newPassInput,
+        }),
+      });
+      const data = (await res.json()) as { token?: string; message?: string; error?: string };
+      if (!res.ok || !data.token) throw new Error(data.error || 'Could not update password.');
+      setToken(data.token);
+      setCurrentPassInput('');
+      setNewPassInput('');
+      setConfirmNewPassInput('');
+      setChangePassMsg(data.message || 'Password updated successfully.');
+    } catch (err) {
+      setChangePassErr(err instanceof Error ? err.message : 'Update failed.');
+    } finally {
+      setChangingPass(false);
     }
   };
 
@@ -407,6 +513,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   if (!token) {
     const needsSetup = authStatus?.needsSetup ?? false;
+    const usesEnvPasscode = authStatus?.usesEnvPasscode ?? false;
+    const hasRecoveryToken = authStatus?.hasRecoveryToken ?? false;
     return (
       <div className="max-w-md mx-auto py-8">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
@@ -415,49 +523,182 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
           <div className="space-y-1">
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">
-              {needsSetup ? t.admin.setupTitle : t.admin.loginTitle}
+              {needsSetup
+                ? t.admin.setupTitle
+                : resetMode
+                  ? 'Reset Admin Password'
+                  : t.admin.loginTitle}
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              {needsSetup ? t.admin.setupDesc : t.admin.loginDesc}
+              {needsSetup
+                ? t.admin.setupDesc
+                : resetMode
+                  ? 'Reset the database administrator password using your server recovery token.'
+                  : t.admin.loginDesc}
             </p>
           </div>
 
-          <form onSubmit={needsSetup ? handleFirstRunSetup : handleLogin} className="space-y-3">
-            <div>
-              <label className={labelClass}>Admin Password</label>
-              <input
-                required
-                type="password"
-                minLength={needsSetup ? 8 : 1}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter admin password'}
-                className={inputClass}
-              />
+          {usesEnvPasscode && (
+            <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300">
+              Environment passcode mode is active (<code className="font-mono">ADMIN_PASSCODE</code>).
+              Enter the passcode configured in your hosting environment variables.
+              {authStatus?.hasDbCredential && (
+                <span>
+                  {' '}
+                  Note: <code className="font-mono">ADMIN_PASSCODE</code> overrides your saved
+                  database password while it is set.
+                </span>
+              )}
             </div>
+          )}
 
-            {needsSetup && (
+          {authMsg && (
+            <p className="text-xs font-medium text-emerald-800 dark:text-emerald-400">{authMsg}</p>
+          )}
+
+          {resetMode && !needsSetup ? (
+            <div className="space-y-4">
+              {usesEnvPasscode ? (
+                <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                  <p className="font-semibold">Managed by Environment Variable</p>
+                  <p>
+                    <code className="font-mono">ADMIN_PASSCODE</code> is set on the server. Update{' '}
+                    <code className="font-mono">ADMIN_PASSCODE</code> in Vercel/host settings (or
+                    remove it to use a database password).
+                  </p>
+                </div>
+              ) : hasRecoveryToken ? (
+                <form onSubmit={handleResetPassword} className="space-y-3">
+                  <div>
+                    <label className={labelClass}>Server Recovery Token (ADMIN_RESET_TOKEN)</label>
+                    <input
+                      required
+                      type="password"
+                      value={resetTokenInput}
+                      onChange={(e) => setResetTokenInput(e.target.value)}
+                      placeholder="Paste ADMIN_RESET_TOKEN value"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>New Admin Password</label>
+                    <input
+                      required
+                      type="password"
+                      minLength={8}
+                      value={resetNewPass}
+                      onChange={(e) => setResetNewPass(e.target.value)}
+                      placeholder="Minimum 8 characters"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Confirm New Password</label>
+                    <input
+                      required
+                      type="password"
+                      minLength={8}
+                      value={resetConfirmPass}
+                      onChange={(e) => setResetConfirmPass(e.target.value)}
+                      className={inputClass}
+                    />
+                  </div>
+                  {authErr && <p className="text-xs text-red-700 dark:text-red-400">{authErr}</p>}
+                  <button
+                    type="submit"
+                    disabled={resetSubmitting}
+                    className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 rounded-lg cursor-pointer disabled:opacity-60"
+                  >
+                    {resetSubmitting ? 'Resetting Password...' : 'Reset Password & Sign In'}
+                  </button>
+                </form>
+              ) : (
+                <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 space-y-2">
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    Ways to reset your database admin password:
+                  </p>
+                  <p>
+                    1. Run in terminal with <code className="font-mono">DATABASE_URL</code>:{' '}
+                    <code className="font-mono">npm run admin:reset -- &quot;NewPassword123&quot;</code>
+                  </p>
+                  <p>
+                    2. Or delete the <code className="font-mono">primary</code> row in Neon&apos;s{' '}
+                    <code className="font-mono">admin_credentials</code> table to re-enable initial
+                    password setup without touching any other tables.
+                  </p>
+                  <p>
+                    3. Or set <code className="font-mono">ADMIN_RESET_TOKEN</code> in Vercel to
+                    unlock browser-based password reset here.
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setResetMode(false);
+                  setAuthErr(null);
+                }}
+                className="text-xs font-semibold text-emerald-800 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                Back to Admin Sign In
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={needsSetup ? handleFirstRunSetup : handleLogin} className="space-y-3">
               <div>
-                <label className={labelClass}>Confirm Password</label>
+                <label className={labelClass}>
+                  {usesEnvPasscode ? 'Admin Passcode' : 'Admin Password'}
+                </label>
                 <input
                   required
                   type="password"
-                  value={confirmInput}
-                  onChange={(e) => setConfirmInput(e.target.value)}
+                  minLength={needsSetup ? 8 : 1}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder={needsSetup ? 'Minimum 8 characters' : 'Enter admin password'}
                   className={inputClass}
                 />
               </div>
-            )}
 
-            {authErr && <p className="text-xs text-red-700 dark:text-red-400">{authErr}</p>}
+              {needsSetup && (
+                <div>
+                  <label className={labelClass}>Confirm Password</label>
+                  <input
+                    required
+                    type="password"
+                    value={confirmInput}
+                    onChange={(e) => setConfirmInput(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              )}
 
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 rounded-lg cursor-pointer"
-            >
-              {needsSetup ? 'Set Admin Password & Continue' : 'Sign In to Admin Panel'}
-            </button>
-          </form>
+              {authErr && <p className="text-xs text-red-700 dark:text-red-400">{authErr}</p>}
+
+              <button
+                type="submit"
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-slate-900 dark:bg-emerald-600 hover:bg-slate-800 dark:hover:bg-emerald-500 rounded-lg cursor-pointer"
+              >
+                {needsSetup ? 'Set Admin Password & Continue' : 'Sign In to Admin Panel'}
+              </button>
+
+              {!needsSetup && (
+                <div className="pt-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetMode(true);
+                      setAuthErr(null);
+                    }}
+                    className="text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-emerald-800 dark:hover:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Forgot / Reset Password?
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
         </div>
       </div>
     );
@@ -480,7 +721,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{t.admin.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={openCreateModal}
@@ -489,6 +730,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <Plus className="w-4 h-4" />
             <span>Add Opportunity</span>
           </button>
+          {!authStatus?.usesEnvPasscode && (
+            <button
+              type="button"
+              onClick={() => {
+                setChangePassErr(null);
+                setChangePassMsg(null);
+                setChangePassOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg whitespace-nowrap cursor-pointer"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>Password</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setToken(null)}
@@ -677,7 +932,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </button>
 
                   <a
-                    href={item.officialUrl}
+                    href={safeExternalUrl(item.officialUrl)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center justify-center w-8 h-8 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-emerald-800 dark:hover:text-emerald-400"
@@ -1137,6 +1392,84 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg cursor-pointer"
                 >
                   {t.common.save}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Change Admin Password Modal */}
+      {changePassOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                Change Admin Password
+              </h2>
+              <button
+                type="button"
+                onClick={() => setChangePassOpen(false)}
+                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div>
+                <label className={labelClass}>Current Password</label>
+                <input
+                  required
+                  type="password"
+                  value={currentPassInput}
+                  onChange={(e) => setCurrentPassInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>New Password (minimum 8 characters)</label>
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  value={newPassInput}
+                  onChange={(e) => setNewPassInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Confirm New Password</label>
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  value={confirmNewPassInput}
+                  onChange={(e) => setConfirmNewPassInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              {changePassErr && (
+                <p className="text-xs text-red-700 dark:text-red-400">{changePassErr}</p>
+              )}
+              {changePassMsg && (
+                <p className="text-xs font-medium text-emerald-800 dark:text-emerald-400">
+                  {changePassMsg}
+                </p>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setChangePassOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 rounded-lg cursor-pointer"
+                >
+                  {t.common.close}
+                </button>
+                <button
+                  type="submit"
+                  disabled={changingPass}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer disabled:opacity-60"
+                >
+                  {changingPass ? 'Updating...' : 'Update Password'}
                 </button>
               </div>
             </form>

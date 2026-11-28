@@ -201,6 +201,110 @@ export async function ingestRawItem(
   return { outcome: 'created', update: created, logs: [log] };
 }
 
+function sortSourcesForSync(sources: MonitoredSource[]): MonitoredSource[] {
+  const typeWeight: Record<MonitoredSource['sourceType'], number> = {
+    rss: 0,
+    api: 1,
+    sitemap: 2,
+    html: 3,
+  };
+  return [...sources].sort((a, b) => {
+    const aNever = a.lastCheckedAt ? 1 : 0;
+    const bNever = b.lastCheckedAt ? 1 : 0;
+    if (aNever !== bNever) return aNever - bNever;
+    const wDiff = typeWeight[a.sourceType] - typeWeight[b.sourceType];
+    if (wDiff !== 0) return wDiff;
+    const aTime = a.lastCheckedAt ? Date.parse(a.lastCheckedAt) : 0;
+    const bTime = b.lastCheckedAt ? Date.parse(b.lastCheckedAt) : 0;
+    return aTime - bTime;
+  });
+}
+
+export async function syncSingleSource(
+  sourceId: string,
+  actor: 'manual_sync' | 'scheduler' = 'manual_sync',
+): Promise<{
+  ok: boolean;
+  found: boolean;
+  summary: string;
+  source?: MonitoredSource;
+}> {
+  const db = await readDb();
+  const source = db.monitoredSources.find((s) => s.id === sourceId);
+  if (!source) {
+    return { ok: false, found: false, summary: 'Monitored source not found.' };
+  }
+
+  const outcome = await fetchSourceAnnouncements(source);
+  const checkedIso = new Date().toISOString();
+  source.lastCheckedAt = checkedIso;
+  source.lastStatus = outcome.status;
+  source.lastError = outcome.error;
+
+  const touchedUpdates: NationalUpdate[] = [];
+  const newLogs: AuditLogEntry[] = [];
+  let createdCount = 0;
+  let updatedCount = 0;
+  let dupeCount = 0;
+
+  if (outcome.status === 'ok') {
+    source.lastSuccessAt = checkedIso;
+    source.itemsDetected += outcome.items.length;
+
+    for (const rawItem of outcome.items) {
+      const res = await ingestRawItem(db, rawItem, source, actor, false);
+      newLogs.push(...res.logs);
+      if (res.update && (res.outcome === 'created' || res.outcome === 'deadline_updated')) {
+        touchedUpdates.push(res.update);
+      }
+      if (res.outcome === 'created') createdCount += 1;
+      else if (res.outcome === 'duplicate') dupeCount += 1;
+      else if (res.outcome === 'deadline_updated') updatedCount += 1;
+    }
+  } else if (outcome.status === 'skipped') {
+    newLogs.push(
+      appendAuditLog(db, {
+        actor,
+        action: 'source_skipped',
+        targetId: source.id,
+        detail: `${source.institutionCode}: ${outcome.error || 'Access restricted'}`,
+      }),
+    );
+  } else {
+    newLogs.push(
+      appendAuditLog(db, {
+        actor,
+        action: 'source_error',
+        targetId: source.id,
+        detail: `${source.institutionCode}: ${outcome.error || 'Fetch failed'}`,
+      }),
+    );
+  }
+
+  const summary =
+    outcome.status === 'ok'
+      ? `${source.institutionCode}: Fetched ${outcome.items.length} entries (New: ${createdCount}, Updated: ${updatedCount}, Duplicates skipped: ${dupeCount}).`
+      : `${source.institutionCode}: ${outcome.status.toUpperCase()} — ${outcome.error || 'Unable to fetch source.'}`;
+
+  newLogs.push(
+    appendAuditLog(db, {
+      actor,
+      action: 'sync_completed',
+      targetId: source.id,
+      detail: summary,
+    }),
+  );
+
+  await persistSyncBatch({
+    sources: [source],
+    updates: touchedUpdates,
+    logs: newLogs,
+    state: db.syncEngineState,
+  });
+
+  return { ok: outcome.status === 'ok', found: true, summary, source };
+}
+
 export async function runSyncCycle(
   trigger: 'scheduler' | 'manual_sync',
 ): Promise<{ ok: boolean; summary: string; state: DatabaseSchema['syncEngineState'] }> {
@@ -214,7 +318,9 @@ export async function runSyncCycle(
   }
 
   syncLock = true;
-  const startIso = new Date().toISOString();
+  const startedAtMs = Date.now();
+  const startIso = new Date(startedAtMs).toISOString();
+  const timeBudgetMs = process.env.VERCEL ? 7200 : 30000;
 
   try {
     const db = await readDb();
@@ -230,7 +336,7 @@ export async function runSyncCycle(
     const newLogs: AuditLogEntry[] = [...sweep.logs];
     const touchedSources: MonitoredSource[] = [];
 
-    const enabledSources = db.monitoredSources.filter((s) => s.enabled);
+    const enabledSources = sortSourcesForSync(db.monitoredSources.filter((s) => s.enabled));
 
     let sourcesChecked = 0;
     let sourcesWorking = 0;
@@ -239,10 +345,16 @@ export async function runSyncCycle(
     let cycleNew = 0;
     let cycleDupes = 0;
     let cycleUpdated = 0;
+    let deferredDueToBudget = 0;
 
-    // Process enabled sources in bounded parallel batches of 4
-    const batchSize = 4;
+    // Process enabled sources in bounded parallel batches of 6
+    const batchSize = 6;
     for (let i = 0; i < enabledSources.length; i += batchSize) {
+      if (i > 0 && Date.now() - startedAtMs >= timeBudgetMs) {
+        deferredDueToBudget = enabledSources.length - i;
+        break;
+      }
+
       const batch = enabledSources.slice(i, i + batchSize);
       const outcomes = await Promise.all(
         batch.map(async (src) => ({
@@ -300,7 +412,11 @@ export async function runSyncCycle(
 
     const doneIso = new Date().toISOString();
     const intervalMs = Math.max(5, db.syncEngineState.intervalMinutes || 60) * 60 * 1000;
-    const summary = `Checked ${sourcesChecked} sources (${sourcesWorking} ok, ${sourcesSkipped} skipped, ${sourcesErrored} errors). New: ${cycleNew}, Updated: ${cycleUpdated}, Duplicates skipped: ${cycleDupes}, Expired marked: ${sweep.expiredCount}.`;
+    const budgetNote =
+      deferredDueToBudget > 0
+        ? ` (${deferredDueToBudget} queued for next rotation within serverless limit.)`
+        : '';
+    const summary = `Checked ${sourcesChecked} sources (${sourcesWorking} ok, ${sourcesSkipped} skipped, ${sourcesErrored} errors). New: ${cycleNew}, Updated: ${cycleUpdated}, Duplicates skipped: ${cycleDupes}, Expired marked: ${sweep.expiredCount}.${budgetNote}`;
 
     db.syncEngineState.isSyncing = false;
     db.syncEngineState.lastSuccessfulSyncAt = doneIso;

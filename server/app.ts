@@ -24,6 +24,7 @@ import {
   updateGuide,
   updateOpportunity,
   updateProblem,
+  upsertAdminCredential,
   upsertMonitoredSource,
   upsertNationalUpdate,
   upsertNotificationSubscription,
@@ -40,6 +41,7 @@ import {
   ingestRawItem,
   runSyncCycle,
   sweepExpiredItems,
+  syncSingleSource,
 } from './syncEngine.ts';
 import type {
   DocumentGuide,
@@ -101,6 +103,17 @@ function timingSafeMatch(aStr: string, bStr: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+function normalizeEnvSecret(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? '';
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
 export async function createApiApp(): Promise<Express> {
   await initDb();
   const sessionSecret = await getOrCreateSessionSecret();
@@ -149,7 +162,43 @@ export async function createApiApp(): Promise<Express> {
     next();
   }
 
+  const AUTH_WINDOW_MS = 15 * 60 * 1000;
+  const AUTH_MAX_FAILURES = 10;
+  const authFailuresByIp = new Map<string, number[]>();
+
+  function getClientIp(req: Request): string {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim();
+    }
+    return req.ip || req.socket.remoteAddress || 'unknown';
+  }
+
+  function isAuthRateLimited(ip: string): { limited: boolean; retryAfterSec: number } {
+    const now = Date.now();
+    const recent = (authFailuresByIp.get(ip) || []).filter((ts) => now - ts < AUTH_WINDOW_MS);
+    authFailuresByIp.set(ip, recent);
+    if (recent.length >= AUTH_MAX_FAILURES) {
+      const oldest = recent[0];
+      const retryAfterSec = Math.max(1, Math.ceil((AUTH_WINDOW_MS - (now - oldest)) / 1000));
+      return { limited: true, retryAfterSec };
+    }
+    return { limited: false, retryAfterSec: 0 };
+  }
+
+  function recordAuthFailure(ip: string): void {
+    const now = Date.now();
+    const recent = (authFailuresByIp.get(ip) || []).filter((ts) => now - ts < AUTH_WINDOW_MS);
+    recent.push(now);
+    authFailuresByIp.set(ip, recent);
+  }
+
+  function clearAuthFailures(ip: string): void {
+    authFailuresByIp.delete(ip);
+  }
+
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
 
   // Basic health check
@@ -577,9 +626,10 @@ export async function createApiApp(): Promise<Express> {
     '/api/admin/status',
     asyncHandler(async (req, res) => {
       const cred = await getAdminCredential();
-      const envPasscodeSet = Boolean(
-        process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0,
-      );
+      const envPasscode = normalizeEnvSecret(process.env.ADMIN_PASSCODE);
+      const envPasscodeSet = envPasscode.length > 0;
+      const resetSecret = normalizeEnvSecret(process.env.ADMIN_RESET_TOKEN);
+      const hasRecoveryToken = resetSecret.length >= 16;
       const claimed = Boolean(cred);
       const authHeader = req.headers.authorization;
       const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
@@ -587,6 +637,8 @@ export async function createApiApp(): Promise<Express> {
       res.json({
         needsSetup: !envPasscodeSet && !claimed,
         usesEnvPasscode: envPasscodeSet,
+        hasDbCredential: claimed,
+        hasRecoveryToken,
         authenticated: verifyAdminToken(token),
       });
     }),
@@ -595,7 +647,17 @@ export async function createApiApp(): Promise<Express> {
   app.post(
     '/api/admin/setup',
     asyncHandler(async (req, res) => {
-      const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+      const ip = getClientIp(req);
+      const rate = isAuthRateLimited(ip);
+      if (rate.limited) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        res.status(429).json({
+          error: `Too many authentication attempts. Try again in ${Math.ceil(rate.retryAfterSec / 60)} minute(s).`,
+        });
+        return;
+      }
+
+      const envPasscode = normalizeEnvSecret(process.env.ADMIN_PASSCODE);
       if (envPasscode) {
         res.status(403).json({ error: 'Admin passcode is managed by environment configuration.' });
         return;
@@ -605,7 +667,10 @@ export async function createApiApp(): Promise<Express> {
         res.status(409).json({ error: 'Admin password has already been claimed.' });
         return;
       }
-      const body = req.body as Record<string, unknown>;
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
       const password = typeof body.password === 'string' ? body.password : '';
       if (password.length < 8) {
         res.status(400).json({ error: 'Password must be at least 8 characters.' });
@@ -623,6 +688,7 @@ export async function createApiApp(): Promise<Express> {
         return;
       }
 
+      clearAuthFailures(ip);
       res.status(201).json({ token: signAdminToken() });
     }),
   );
@@ -630,19 +696,40 @@ export async function createApiApp(): Promise<Express> {
   app.post(
     '/api/admin/login',
     asyncHandler(async (req, res) => {
-      const body = req.body as Record<string, unknown>;
+      const ip = getClientIp(req);
+      const rate = isAuthRateLimited(ip);
+      if (rate.limited) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        res.status(429).json({
+          error: `Too many failed login attempts. Try again in ${Math.ceil(rate.retryAfterSec / 60)} minute(s).`,
+        });
+        return;
+      }
+
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
       const password = typeof body.password === 'string' ? body.password : '';
       if (!password) {
         res.status(400).json({ error: 'Password is required.' });
         return;
       }
 
-      const envPasscode = process.env.ADMIN_PASSCODE?.trim();
+      const envPasscode = normalizeEnvSecret(process.env.ADMIN_PASSCODE);
       if (envPasscode) {
-        if (!timingSafeMatch(password, envPasscode)) {
-          res.status(401).json({ error: 'Invalid admin passcode.' });
+        const matchedEnv =
+          timingSafeMatch(password, envPasscode) ||
+          timingSafeMatch(password.trim(), envPasscode);
+        if (!matchedEnv) {
+          recordAuthFailure(ip);
+          res.status(401).json({
+            error:
+              'Invalid admin passcode (currently controlled by the ADMIN_PASSCODE environment variable).',
+          });
           return;
         }
+        clearAuthFailures(ip);
         res.json({ token: signAdminToken() });
         return;
       }
@@ -655,12 +742,140 @@ export async function createApiApp(): Promise<Express> {
         return;
       }
 
-      if (!verifyPassword(password, cred.salt, cred.hash)) {
-        res.status(401).json({ error: 'Invalid admin password.' });
+      const matchedDb =
+        verifyPassword(password, cred.salt, cred.hash) ||
+        (password.trim() !== password && verifyPassword(password.trim(), cred.salt, cred.hash));
+
+      if (!matchedDb) {
+        recordAuthFailure(ip);
+        res.status(401).json({
+          error: 'Invalid admin password.',
+        });
         return;
       }
 
+      clearAuthFailures(ip);
       res.json({ token: signAdminToken() });
+    }),
+  );
+
+  app.post(
+    '/api/admin/reset-password',
+    asyncHandler(async (req, res) => {
+      const ip = getClientIp(req);
+      const rate = isAuthRateLimited(ip);
+      if (rate.limited) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        res.status(429).json({
+          error: `Too many reset attempts. Try again in ${Math.ceil(rate.retryAfterSec / 60)} minute(s).`,
+        });
+        return;
+      }
+
+      const envPasscode = normalizeEnvSecret(process.env.ADMIN_PASSCODE);
+      if (envPasscode) {
+        res.status(403).json({
+          error:
+            'Login is controlled by the ADMIN_PASSCODE environment variable. Update ADMIN_PASSCODE in your hosting settings (or remove it to use a database password).',
+        });
+        return;
+      }
+
+      const configuredResetToken = normalizeEnvSecret(process.env.ADMIN_RESET_TOKEN);
+      if (!configuredResetToken || configuredResetToken.length < 16) {
+        res.status(503).json({
+          error: configuredResetToken
+            ? 'ADMIN_RESET_TOKEN must be at least 16 characters long. Configure a strong random token in your server environment variables.'
+            : 'In-app reset requires ADMIN_RESET_TOKEN in server environment variables, or run: npm run admin:reset -- "<new-password>".',
+        });
+        return;
+      }
+
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const resetToken = typeof body.resetToken === 'string' ? body.resetToken.trim() : '';
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+
+      if (!resetToken || !timingSafeMatch(resetToken, configuredResetToken)) {
+        recordAuthFailure(ip);
+        res.status(401).json({ error: 'Invalid recovery token.' });
+        return;
+      }
+
+      if (newPassword.length < 8) {
+        res.status(400).json({ error: 'New password must be at least 8 characters.' });
+        return;
+      }
+
+      const { salt, hash } = hashPassword(newPassword);
+      await upsertAdminCredential({
+        salt,
+        hash,
+        createdAt: new Date().toISOString(),
+      });
+      await insertAuditLogEntry(
+        buildAuditLog({
+          actor: 'admin',
+          action: 'source_updated',
+          detail: 'Admin password was reset using recovery token.',
+        }),
+      );
+
+      clearAuthFailures(ip);
+      res.json({ token: signAdminToken(), message: 'Admin password reset successfully.' });
+    }),
+  );
+
+  app.post(
+    '/api/admin/change-password',
+    requireAdmin,
+    asyncHandler(async (req, res) => {
+      const envPasscode = normalizeEnvSecret(process.env.ADMIN_PASSCODE);
+      if (envPasscode) {
+        res.status(403).json({
+          error:
+            'Login is controlled by the ADMIN_PASSCODE environment variable. Update ADMIN_PASSCODE in your hosting settings.',
+        });
+        return;
+      }
+
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+        string,
+        unknown
+      >;
+      const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+
+      if (!currentPassword || newPassword.length < 8) {
+        res.status(400).json({
+          error: 'Current password and a new password (minimum 8 characters) are required.',
+        });
+        return;
+      }
+
+      const cred = await getAdminCredential();
+      if (!cred || !verifyPassword(currentPassword, cred.salt, cred.hash)) {
+        res.status(401).json({ error: 'Current password is incorrect.' });
+        return;
+      }
+
+      const { salt, hash } = hashPassword(newPassword);
+      await upsertAdminCredential({
+        salt,
+        hash,
+        createdAt: new Date().toISOString(),
+      });
+      await insertAuditLogEntry(
+        buildAuditLog({
+          actor: 'admin',
+          action: 'source_updated',
+          detail: 'Admin password changed via Admin Dashboard.',
+        }),
+      );
+
+      res.json({ token: signAdminToken(), message: 'Password updated successfully.' });
     }),
   );
 
@@ -1217,6 +1432,29 @@ export async function createApiApp(): Promise<Express> {
         }),
       );
       res.json({ ok: true });
+    }),
+  );
+
+  app.post(
+    '/api/admin/engine/sources/:id/sync',
+    requireAdmin,
+    asyncHandler(async (req, res) => {
+      const id = cleanStr(req.params.id, 80);
+      const result = await syncSingleSource(id, 'manual_sync');
+      if (!result.found) {
+        res.status(404).json({ error: 'Monitored source not found.' });
+        return;
+      }
+      const db = await readDb();
+      res.json({
+        ok: result.ok,
+        summary: result.summary,
+        source: result.source,
+        stats: computeEngineStats(db),
+        sources: db.monitoredSources,
+        updates: db.nationalUpdates,
+        auditLogs: db.syncAuditLogs.slice(0, 60),
+      });
     }),
   );
 
