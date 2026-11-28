@@ -134,6 +134,7 @@ export interface ContactMessage {
 // --- RAASTA NATIONAL UPDATE ENGINE TYPES ---
 
 export type UpdateCategory =
+  | 'rss_news'
   | 'gov_jobs'
   | 'scholarships'
   | 'free_courses'

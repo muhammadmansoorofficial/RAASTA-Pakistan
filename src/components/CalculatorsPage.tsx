@@ -155,7 +155,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-6 space-y-4">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                {language === 'ur' ? 'بجلی کے بل کا اندازہ (K-Electric / HESCO / SEPCO)' : 'Electricity Bill Slab Estimator (DEMO)'}
+                {language === 'ur' ? 'بجلی کے بل کا اندازہ (K-Electric / HESCO / SEPCO)' : 'Electricity Bill Slab Estimator'}
               </h2>
               <div>
                 <label className={labelClass}>
@@ -187,7 +187,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
 
             <div className="lg:col-span-6 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums">
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
-                <span>{language === 'ur' ? 'بجلی کے یونٹس کی قیمت' : 'Base Energy Charge (Demo Slab)'}</span>
+                <span>{language === 'ur' ? 'بجلی کے یونٹس کی قیمت' : 'Base Energy Charge'}</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{formatPkr(elecResult.energyCharge)}</span>
               </div>
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
@@ -212,7 +212,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-6 space-y-4">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                {language === 'ur' ? 'تنخواہ پر انکم ٹیکس کا اندازہ (ڈیمو)' : 'Salaried Income Tax Estimator (DEMO)'}
+                {language === 'ur' ? 'تنخواہ پر انکم ٹیکس کا اندازہ' : 'Salaried Income Tax Estimator'}
               </h2>
               <div>
                 <label className={labelClass}>

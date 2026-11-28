@@ -17,6 +17,7 @@ import type {
   UpdateCategory,
 } from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { isUpdateExpired } from '../utils/dates';
 import { safeExternalUrl } from '../utils/url';
 
 interface UpdatesPageProps {
@@ -30,6 +31,7 @@ interface UpdatesPageProps {
 
 const ALL_CATEGORIES: Array<UpdateCategory | 'all'> = [
   'all',
+  'rss_news',
   'gov_jobs',
   'scholarships',
   'free_courses',
@@ -556,14 +558,26 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {updates.map((item) => {
-            const isExpired = item.status === 'expired';
+            const isExpired = isUpdateExpired(item);
             return (
               <article
                 key={item.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
+                className={`bg-white dark:bg-slate-900 border rounded-xl p-5 flex flex-col justify-between gap-4 ${
+                  isExpired
+                    ? 'border-red-200/80 dark:border-red-900/60'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
               >
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    {isExpired ? (
+                      <span className="badge-expired-glow">{t.common.expiredLabel}</span>
+                    ) : (
+                      <span className="badge-live">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden="true" />
+                        <span>{t.common.liveLabel}</span>
+                      </span>
+                    )}
                     <span className="font-semibold text-emerald-800 dark:text-emerald-400">
                       {t.updates.categories[item.category]}
                     </span>
@@ -575,24 +589,6 @@ export const UpdatesPage: React.FC<UpdatesPageProps> = ({
                         <span>{item.city}</span>
                       </>
                     )}
-                    {item.isDemo && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-amber-700 dark:text-amber-400">
-                          {t.common.demoTag}
-                        </span>
-                      </>
-                    )}
-                    <span aria-hidden="true">·</span>
-                    <span
-                      className={`font-semibold ${
-                        isExpired
-                          ? 'text-red-700 dark:text-red-400'
-                          : 'text-emerald-800 dark:text-emerald-400'
-                      }`}
-                    >
-                      {isExpired ? t.common.expired : t.common.active}
-                    </span>
                   </div>
 
                   <h2 className="text-base font-bold text-slate-900 dark:text-white leading-snug">

@@ -7,9 +7,10 @@ import type {
   UpdateVerificationStatus,
 } from '../src/types.ts';
 import type { RawDiscoveredItem } from './sourceFetcher.ts';
-import { validateUrlFormat } from './sourceFetcher.ts';
+import { isSpamOrJunkEntry, validateUrlFormat } from './sourceFetcher.ts';
 
 const VALID_CATEGORIES: UpdateCategory[] = [
+  'rss_news',
   'gov_jobs',
   'scholarships',
   'free_courses',
@@ -23,6 +24,7 @@ const VALID_CATEGORIES: UpdateCategory[] = [
 ];
 
 const CATEGORY_URDU_MAP: Record<UpdateCategory, string> = {
+  rss_news: 'تازہ خبریں (آر ایس ایس)',
   gov_jobs: 'سرکاری ملازمت',
   scholarships: 'اسکالرشپ',
   free_courses: 'مفت کورس',
@@ -38,10 +40,43 @@ const CATEGORY_URDU_MAP: Record<UpdateCategory, string> = {
 const SENSITIVE_MILITARY_REGEX =
   /\b(classified deployment|troop movement|brigade coordinates|nuclear command|ammunition depot|operational order|intelligence briefing)\b/i;
 
+const CLOSED_OR_EXPIRED_REGEX =
+  /\b(applications?\s+(?:are\s+)?closed|admissions?\s+(?:are\s+)?closed|last\s+date\s+(?:has\s+)?passed|date\s+expired|no\s+longer\s+accepting|registration\s+closed)\b/i;
+
+const TIME_SENSITIVE_CATEGORIES = new Set<UpdateCategory>([
+  'gov_jobs',
+  'scholarships',
+  'university_admissions',
+  'police_recruitment',
+  'armed_forces',
+  'free_courses',
+]);
+
 export function isDeadlineExpired(deadline: string, referenceDate = new Date()): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return false;
   const todayIso = referenceDate.toISOString().slice(0, 10);
   return deadline < todayIso;
+}
+
+export function isAnnouncementExpired(
+  item: Pick<NationalUpdate, 'deadline' | 'originalPublishedDate' | 'category' | 'titleEn' | 'summaryEn'>,
+  referenceDate = new Date(),
+): boolean {
+  if (isDeadlineExpired(item.deadline, referenceDate)) return true;
+  if (CLOSED_OR_EXPIRED_REGEX.test(`${item.titleEn} ${item.summaryEn}`)) return true;
+
+  if (
+    TIME_SENSITIVE_CATEGORIES.has(item.category) &&
+    item.deadline === 'Not specified' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(item.originalPublishedDate)
+  ) {
+    const pubMs = Date.parse(`${item.originalPublishedDate}T00:00:00Z`);
+    if (Number.isFinite(pubMs)) {
+      const ageDays = (referenceDate.getTime() - pubMs) / (1000 * 60 * 60 * 24);
+      if (ageDays > 45) return true;
+    }
+  }
+  return false;
 }
 
 export function normalizeCanonicalKey(title: string, sourceUrl: string): string {
@@ -84,21 +119,21 @@ export function computeContentHash(title: string, content: string, deadline: str
 function detectCategoryDeterministic(text: string, fallback: UpdateCategory): UpdateCategory {
   const lower = text.toLowerCase();
   if (/\b(nadra|pak-id|cnic|b-form|crc|family registration|frcs?)\b/.test(lower)) return 'nadra_updates';
-  if (/\b(police|constable|asi|inspector|sindh police|punjab police|kp police)\b/.test(lower))
+  if (/\b(police recruitment|police jobs|constable recruitment|sindh police|punjab police|kp police)\b/.test(lower))
     return 'police_recruitment';
-  if (/\b(pak army|pakistan army|pak navy|pakistan navy|pakistan air force|paf|pma|cadet|airmen|sailor|soldier)\b/.test(lower))
+  if (/\b(join pak army|join pak navy|join paf|pma long course|armed forces recruitment|cadet induction)\b/.test(lower))
     return 'armed_forces';
-  if (/\b(scholarship|stipend|financial aid|tuition grant|ehsaas undergraduate|seef|peef|hec scholarship)\b/.test(lower))
+  if (/\b(scholarship|scholarships|financial aid|tuition grant|ehsaas undergraduate|seef|peef|hec scholarship)\b/.test(lower))
     return 'scholarships';
-  if (/\b(admission|admissions|entry test|merit list|undergraduate intake|fall semester|spring semester|university)\b/.test(lower))
+  if (/\b(admission|admissions|entry test|merit list|undergraduate intake|fall semester|spring semester)\b/.test(lower))
     return 'university_admissions';
-  if (/\b(free course|vocational|navttc|digiskills|tevta|skill training|certification batch)\b/.test(lower))
+  if (/\b(free course|vocational training|navttc|digiskills|tevta|skill training|certification batch)\b/.test(lower))
     return 'free_courses';
-  if (/\b(bisp|benazir|taleemi wazaif|kafalat|subsidy|ration|scheme|relief package|solar scheme)\b/.test(lower))
+  if (/\b(bisp|benazir income|taleemi wazaif|kafalat|govt scheme|relief package|solar scheme)\b/.test(lower))
     return 'gov_schemes';
-  if (/\b(fpsc|spsc|ppsc|kppsc|bpsc|njp|job|jobs|vacancies|bps-\d+|bs-\d+|recruitment)\b/.test(lower))
+  if (/\b(fpsc|spsc|ppsc|kppsc|bpsc|njp|government jobs?|govt jobs?|vacancies|bps-\d+|recruitment drive)\b/.test(lower))
     return 'gov_jobs';
-  if (/\b(domicile|prc|passport|driving license|vehicle tax|e-services|birth certificate|citizen service)\b/.test(lower))
+  if (/\b(domicile|prc|passport renewal|driving license|vehicle tax|e-services|birth certificate|citizen service)\b/.test(lower))
     return 'citizen_services';
   return VALID_CATEGORIES.includes(fallback) ? fallback : 'public_announcements';
 }
@@ -269,6 +304,13 @@ export async function processDiscoveredAnnouncement(
     };
   }
 
+  if (isSpamOrJunkEntry(item.title, item.url, item.content)) {
+    return {
+      candidate: {} as Omit<NationalUpdate, 'id'>,
+      blockedReason: 'Blocked spam, gambling, or generic navigation chrome entry.',
+    };
+  }
+
   const processingMode: NationalUpdate['processingMode'] = 'rule_parser';
   const category = detectCategoryDeterministic(combinedText, source.categoryDefault);
   const { province, city } = detectProvinceAndCity(combinedText, source.provinceDefault);
@@ -315,18 +357,31 @@ export async function processDiscoveredAnnouncement(
   if (
     deadline === 'Not specified' &&
     item.content.trim().length <= item.title.trim().length + 5 &&
-    !/\b(2026|2027|open|announced|admissions|recruitment|career|scholarship)\b/i.test(titleEn)
+    !/\b(2025|2026|2027|open|announced|admissions|recruitment|career|scholarship)\b/i.test(titleEn)
   ) {
     validationWarnings.push(
       'Uncertain bare link without announcement body or deadline; queued for review.',
     );
   }
-  if (deadline === 'Not specified' && (category === 'gov_jobs' || category === 'scholarships')) {
+  if (
+    deadline === 'Not specified' &&
+    source.categoryDefault !== 'rss_news' &&
+    (category === 'gov_jobs' || category === 'scholarships')
+  ) {
     validationWarnings.push('Deadline not explicitly stated; verify before publishing.');
   }
 
+  const originalPublishedDate = item.publishedDate || today;
   let status: UpdateVerificationStatus = 'auto_published';
-  if (isDeadlineExpired(deadline)) {
+  if (
+    isAnnouncementExpired({
+      deadline,
+      originalPublishedDate,
+      category,
+      titleEn,
+      summaryEn,
+    })
+  ) {
     status = 'expired';
   } else if (validationWarnings.length > 0) {
     status = 'pending_verification';
@@ -356,7 +411,7 @@ export async function processDiscoveredAnnouncement(
       feeNoteEn: fee.en,
       feeNoteUr: fee.ur,
       deadline,
-      originalPublishedDate: item.publishedDate || today,
+      originalPublishedDate,
       discoveredAt: nowIso,
       lastVerifiedDate: today,
       status,

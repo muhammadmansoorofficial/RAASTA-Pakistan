@@ -67,9 +67,11 @@ export default function App() {
     }
   }, [theme]);
 
-  const fetchPublicData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const fetchPublicData = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [oppRes, guideRes, probRes, updRes] = await Promise.all([
         fetch('/api/opportunities'),
@@ -96,14 +98,22 @@ export default function App() {
       setProblems(probJson.items ?? []);
       setNationalUpdates(updJson.items ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error.');
+      if (!opts?.silent) {
+        setError(err instanceof Error ? err.message : 'Network error.');
+      }
     } finally {
-      setLoading(false);
+      if (!opts?.silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void fetchPublicData();
+    const timer = window.setInterval(() => {
+      void fetchPublicData({ silent: true });
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(timer);
   }, [fetchPublicData]);
 
   const handleProblemCreated = (created: PublicProblemSummary) => {
@@ -178,6 +188,7 @@ export default function App() {
           t={t}
           province={province}
           opportunities={opportunities}
+          nationalUpdates={nationalUpdates}
           loading={loading}
           error={error}
           onRetry={() => void fetchPublicData()}

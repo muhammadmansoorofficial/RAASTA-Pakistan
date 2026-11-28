@@ -510,16 +510,16 @@ export async function getHealthCounts(): Promise<{
   if (getDbMode() === 'local_json') {
     const db = readLocalDb();
     return {
-      opportunities: db.opportunities.filter((o) => o.status === 'active').length,
+      opportunities: db.opportunities.filter((o) => !o.isDemo && o.status === 'active').length,
       guides: db.guides.length,
-      problems: db.problems.length,
+      problems: db.problems.filter((p) => !p.isDemo).length,
     };
   }
   const rows = await getSql().query(
     `SELECT
-       (SELECT COUNT(*)::int FROM opportunities WHERE status = 'active') AS opportunities,
+       (SELECT COUNT(*)::int FROM opportunities WHERE status = 'active' AND is_demo = FALSE) AS opportunities,
        (SELECT COUNT(*)::int FROM document_guides) AS guides,
-       (SELECT COUNT(*)::int FROM problem_reports) AS problems`,
+       (SELECT COUNT(*)::int FROM problem_reports WHERE is_demo = FALSE) AS problems`,
   );
   return {
     opportunities: Number(rows[0]?.opportunities ?? 0),
@@ -532,11 +532,11 @@ export async function getPublicOpportunities(): Promise<Opportunity[]> {
   await initDb();
   if (getDbMode() === 'local_json') {
     return readLocalDb().opportunities.filter(
-      (o) => o.status === 'active' || o.status === 'expired',
+      (o) => !o.isDemo && (o.status === 'active' || o.status === 'expired'),
     );
   }
   const rows = await getSql().query(
-    `SELECT * FROM opportunities WHERE status IN ('active', 'expired') ORDER BY created_at DESC`,
+    `SELECT * FROM opportunities WHERE status IN ('active', 'expired') AND is_demo = FALSE ORDER BY created_at DESC`,
   );
   return rows.map(mapOpportunityRow);
 }
@@ -555,12 +555,13 @@ export async function getDocumentGuides(): Promise<DocumentGuide[]> {
 export async function getPublicProblems(): Promise<PublicProblemSummary[]> {
   await initDb();
   if (getDbMode() === 'local_json') {
-    return readLocalDb().problems.map(toPublicProblem);
+    return readLocalDb().problems.filter((p) => !p.isDemo).map(toPublicProblem);
   }
   const rows = await getSql().query(
     `SELECT id, reference_code, category, province, district, area,
             title, description, status, admin_note, is_demo, created_at, updated_at
      FROM problem_reports
+     WHERE is_demo = FALSE
      ORDER BY created_at DESC`,
   );
   return rows.map((r) => ({
@@ -583,9 +584,9 @@ export async function getPublicProblems(): Promise<PublicProblemSummary[]> {
 export async function getProblemCount(): Promise<number> {
   await initDb();
   if (getDbMode() === 'local_json') {
-    return readLocalDb().problems.length;
+    return readLocalDb().problems.filter((p) => !p.isDemo).length;
   }
-  const rows = await getSql().query(`SELECT COUNT(*)::int AS count FROM problem_reports`);
+  const rows = await getSql().query(`SELECT COUNT(*)::int AS count FROM problem_reports WHERE is_demo = FALSE`);
   return Number(rows[0]?.count ?? 0);
 }
 
@@ -593,13 +594,13 @@ export async function getPublishedAlertsSnapshot(): Promise<NationalUpdate[]> {
   await initDb();
   if (getDbMode() === 'local_json') {
     return readLocalDb().nationalUpdates.filter(
-      (u) => u.status === 'auto_published' || u.status === 'approved',
+      (u) => !u.isDemo && (u.status === 'auto_published' || u.status === 'approved'),
     );
   }
   const rows = await getSql().query(
     `SELECT * FROM national_updates
-     WHERE status IN ('auto_published', 'approved')
-     ORDER BY discovered_at DESC`,
+     WHERE status IN ('auto_published', 'approved') AND is_demo = FALSE
+     ORDER BY original_published_date DESC, discovered_at DESC`,
   );
   return rows.map(mapUpdateRow);
 }
@@ -637,9 +638,9 @@ export async function getUpdatesFeedContext(): Promise<{
   if (getDbMode() === 'local_json') {
     const db = readLocalDb();
     return {
-      nationalUpdates: db.nationalUpdates,
+      nationalUpdates: db.nationalUpdates.filter((u) => !u.isDemo),
       activeOpportunities: db.opportunities.filter(
-        (o) => o.status === 'active' || o.status === 'pending',
+        (o) => !o.isDemo && (o.status === 'active' || o.status === 'pending'),
       ),
       enabledSourcesCount: db.monitoredSources.filter((s) => s.enabled).length,
       syncEngineState: db.syncEngineState,
@@ -648,8 +649,8 @@ export async function getUpdatesFeedContext(): Promise<{
   const sql = getSql();
   const [updateRows, oppRows, sourceCountRows, stateRows] = await sql.transaction(
     [
-      sql.query('SELECT * FROM national_updates ORDER BY discovered_at DESC'),
-      sql.query(`SELECT * FROM opportunities WHERE status IN ('active', 'pending')`),
+      sql.query('SELECT * FROM national_updates WHERE is_demo = FALSE ORDER BY original_published_date DESC, discovered_at DESC'),
+      sql.query(`SELECT * FROM opportunities WHERE status IN ('active', 'pending') AND is_demo = FALSE`),
       sql.query(`SELECT COUNT(*)::int AS count FROM monitored_sources WHERE enabled = TRUE`),
       sql.query(`SELECT * FROM sync_engine_state WHERE id = 'default' LIMIT 1`),
     ],

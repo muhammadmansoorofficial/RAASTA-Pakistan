@@ -58,6 +58,7 @@ import {
   sweepExpiredItems,
   syncSingleSource,
 } from './syncEngine.ts';
+import { isDeadlineExpired } from './updateProcessor.ts';
 import type {
   DocumentGuide,
   ListingStatus,
@@ -233,7 +234,22 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/opportunities',
     asyncHandler(async (req, res) => {
-      const allPublic = await getPublicOpportunities();
+      const allPublicRaw = await getPublicOpportunities();
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      const newlyExpired: Opportunity[] = [];
+      const allPublic = allPublicRaw.map((item) => {
+        if (item.status === 'active' && isDeadlineExpired(item.deadline, now)) {
+          const expiredItem: Opportunity = { ...item, status: 'expired', lastVerifiedDate: today };
+          newlyExpired.push(expiredItem);
+          return expiredItem;
+        }
+        return item;
+      });
+      if (newlyExpired.length > 0) {
+        await persistSyncBatch({ expiredOpportunities: newlyExpired });
+      }
+
       const category = cleanStr(req.query.category, 30);
       const province = cleanStr(req.query.province, 40);
       const includeExpired = req.query.includeExpired !== 'false';
@@ -445,6 +461,7 @@ export async function createApiApp(): Promise<Express> {
       }
 
       const category = cleanStr(req.query.category, 40);
+      const feedType = cleanStr(req.query.feedType, 20);
       const province = cleanStr(req.query.province, 40);
       const deadlineFilter = cleanStr(req.query.deadlineFilter, 30) || 'all';
       const search = cleanStr(req.query.search, 120).toLowerCase();
@@ -454,10 +471,15 @@ export async function createApiApp(): Promise<Express> {
 
       let items = ctx.nationalUpdates.filter(
         (u) =>
-          u.status === 'auto_published' ||
-          u.status === 'approved' ||
-          u.status === 'expired',
+          !u.isDemo &&
+          (u.status === 'auto_published' ||
+            u.status === 'approved' ||
+            u.status === 'expired'),
       );
+
+      if (feedType === 'rss') {
+        items = items.filter((u) => u.category === 'rss_news' || u.sourceId.startsWith('src-rss-'));
+      }
 
       if (category && category !== 'all') {
         items = items.filter((u) => u.category === category);
@@ -490,6 +512,12 @@ export async function createApiApp(): Promise<Express> {
             .includes(search),
         );
       }
+
+      items.sort((a, b) => {
+        const pubCmp = (b.originalPublishedDate || '').localeCompare(a.originalPublishedDate || '');
+        if (pubCmp !== 0) return pubCmp;
+        return (b.discoveredAt || '').localeCompare(a.discoveredAt || '');
+      });
 
       res.json({
         items,
@@ -540,6 +568,7 @@ export async function createApiApp(): Promise<Express> {
       const province: Province = validProvinces.includes(rawProvince) ? rawProvince : 'Sindh';
 
       const validCategories: UpdateCategory[] = [
+        'rss_news',
         'gov_jobs',
         'scholarships',
         'free_courses',
@@ -551,7 +580,7 @@ export async function createApiApp(): Promise<Express> {
         'public_announcements',
         'citizen_services',
       ];
-      const categories = cleanStrArray(body.categories, 10, 40).filter(
+      const categories = cleanStrArray(body.categories, 11, 40).filter(
         (c): c is UpdateCategory => validCategories.includes(c as UpdateCategory),
       );
 

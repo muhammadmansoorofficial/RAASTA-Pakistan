@@ -26,6 +26,7 @@ interface AdminEnginePanelProps {
 }
 
 const UPDATE_CATEGORIES: Array<{ value: UpdateCategory; label: string }> = [
+  { value: 'rss_news', label: 'RSS News & Headlines' },
   { value: 'gov_jobs', label: 'Government Jobs' },
   { value: 'scholarships', label: 'Scholarships' },
   { value: 'free_courses', label: 'Free Courses' },
@@ -110,7 +111,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
   const [ingestUrl, setIngestUrl] = useState('https://spsc.gos.pk/');
   const [ingestDeadline, setIngestDeadline] = useState('2026-12-30');
   const [ingestContent, setIngestContent] = useState('');
-  const [ingestIsDemo, setIngestIsDemo] = useState(true);
+  const [ingestIsDemo, setIngestIsDemo] = useState(false);
   const [ingesting, setIngesting] = useState(false);
   const [ingestResultMsg, setIngestResultMsg] = useState<string | null>(null);
 

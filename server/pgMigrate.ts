@@ -749,12 +749,13 @@ export async function ensurePgSchemaAndSeed(
   // Fast-path check on already-initialized databases: 1 HTTP round-trip instead of 26+
   try {
     const applied = await sql.query(
-      `SELECT version FROM schema_migrations WHERE version IN ('001_initial_schema', '002_initial_seed')`,
+      `SELECT version FROM schema_migrations WHERE version IN ('001_initial_schema', '002_initial_seed', '003_live_rss_and_demo_cleanup')`,
     );
     const versions = new Set(applied.map((r) => String(r.version)));
     if (
       versions.has('001_initial_schema') &&
-      (options.skipDefaultSeed || versions.has('002_initial_seed'))
+      (options.skipDefaultSeed ||
+        (versions.has('002_initial_seed') && versions.has('003_live_rss_and_demo_cleanup')))
     ) {
       return;
     }
@@ -779,52 +780,106 @@ export async function ensurePgSchemaAndSeed(
     `SELECT version FROM schema_migrations WHERE version = '002_initial_seed' LIMIT 1`,
   );
 
-  if (seedMigration.length > 0) {
-    return;
-  }
-
-  // Only populate tables that currently have 0 rows so existing data is never overwritten
-  if ((await tableCount(sql, 'opportunities')) === 0) {
-    for (const opp of SEED_DATA.opportunities) {
-      await pgUpsertOpportunity(sql, opp, true);
+  if (seedMigration.length === 0) {
+    // Only populate tables that currently have 0 rows so existing data is never overwritten
+    if ((await tableCount(sql, 'opportunities')) === 0) {
+      for (const opp of SEED_DATA.opportunities) {
+        await pgUpsertOpportunity(sql, opp, true);
+      }
     }
-  }
 
-  if ((await tableCount(sql, 'document_guides')) === 0) {
-    for (let i = 0; i < SEED_DATA.guides.length; i += 1) {
-      await pgUpsertGuide(sql, SEED_DATA.guides[i], i, true);
+    if ((await tableCount(sql, 'document_guides')) === 0) {
+      for (let i = 0; i < SEED_DATA.guides.length; i += 1) {
+        await pgUpsertGuide(sql, SEED_DATA.guides[i], i, true);
+      }
     }
-  }
 
-  if ((await tableCount(sql, 'problem_reports')) === 0) {
-    for (const prb of SEED_DATA.problems) {
-      await pgUpsertProblem(sql, prb, true);
+    if ((await tableCount(sql, 'problem_reports')) === 0) {
+      for (const prb of SEED_DATA.problems) {
+        await pgUpsertProblem(sql, prb, true);
+      }
     }
+
+    if ((await tableCount(sql, 'monitored_sources')) === 0) {
+      for (let i = 0; i < SEED_DATA.monitoredSources.length; i += 1) {
+        await pgUpsertMonitoredSource(sql, SEED_DATA.monitoredSources[i], i, true);
+      }
+    }
+
+    if ((await tableCount(sql, 'national_updates')) === 0) {
+      for (const upd of SEED_DATA.nationalUpdates) {
+        await pgUpsertNationalUpdate(sql, upd, true);
+      }
+    }
+
+    if ((await tableCount(sql, 'sync_audit_logs')) === 0) {
+      for (const log of SEED_DATA.syncAuditLogs) {
+        await pgInsertAuditLog(sql, log);
+      }
+    }
+
+    await pgSaveSyncEngineState(sql, SEED_DATA.syncEngineState, true);
+
+    await sql.query(
+      `INSERT INTO schema_migrations (version, name)
+       VALUES ('002_initial_seed', 'Populate initial RAASTA Pakistan demo and National Update Engine catalog')
+       ON CONFLICT (version) DO NOTHING`,
+    );
   }
 
-  if ((await tableCount(sql, 'monitored_sources')) === 0) {
+  const cleanupMigration = await sql.query(
+    `SELECT version FROM schema_migrations WHERE version = '003_live_rss_and_demo_cleanup' LIMIT 1`,
+  );
+
+  if (cleanupMigration.length === 0) {
+    await sql.query(`DELETE FROM opportunities WHERE is_demo = TRUE`);
+    await sql.query(`DELETE FROM problem_reports WHERE is_demo = TRUE`);
+    await sql.query(
+      `DELETE FROM national_updates
+       WHERE is_demo = TRUE
+          OR source_id = 'src-navttc'
+          OR LOWER(title_en) ~* '(casino|spinsup|goldwin|chicken road|sports bet|lucky hunter|spinrise|royal reels|royal ace|spree|let''?s lucky)'
+          OR title_en ILIKE 'UNIVERSITY OF KARACHI%DIAMOND JUBILEE%'`,
+    );
+    await sql.query(`UPDATE document_guides SET is_demo = FALSE`);
+    await sql.query(`UPDATE monitored_sources SET is_demo = FALSE`);
+    await sql.query(
+      `UPDATE monitored_sources
+       SET enabled = FALSE,
+           trusted = FALSE,
+           last_status = 'skipped',
+           last_error = 'Temporarily paused pending upstream portal feed cleanup.'
+       WHERE id = 'src-navttc'`,
+    );
+    await sql.query(
+      `UPDATE monitored_sources
+       SET source_type = 'html',
+           url = 'https://www.hec.gov.pk/english/Pages/default.aspx'
+       WHERE id = 'src-hec'`,
+    );
+    await sql.query(
+      `UPDATE monitored_sources
+       SET source_type = 'html'
+       WHERE id = 'src-fpsc'`,
+    );
+
     for (let i = 0; i < SEED_DATA.monitoredSources.length; i += 1) {
       await pgUpsertMonitoredSource(sql, SEED_DATA.monitoredSources[i], i, true);
     }
+
+    await sql.query(
+      `UPDATE sync_engine_state
+       SET last_successful_sync_at = NULL,
+           next_scheduled_sync_at = NULL,
+           new_announcements_detected = (SELECT COUNT(*)::int FROM national_updates),
+           auto_published_count = (SELECT COUNT(*)::int FROM national_updates WHERE status IN ('auto_published', 'approved'))
+       WHERE id = 'default'`,
+    );
+
+    await sql.query(
+      `INSERT INTO schema_migrations (version, name)
+       VALUES ('003_live_rss_and_demo_cleanup', 'Remove demo records, purge compromised feed entries, and add live Pakistani RSS feeds')
+       ON CONFLICT (version) DO NOTHING`,
+    );
   }
-
-  if ((await tableCount(sql, 'national_updates')) === 0) {
-    for (const upd of SEED_DATA.nationalUpdates) {
-      await pgUpsertNationalUpdate(sql, upd, true);
-    }
-  }
-
-  if ((await tableCount(sql, 'sync_audit_logs')) === 0) {
-    for (const log of SEED_DATA.syncAuditLogs) {
-      await pgInsertAuditLog(sql, log);
-    }
-  }
-
-  await pgSaveSyncEngineState(sql, SEED_DATA.syncEngineState, true);
-
-  await sql.query(
-    `INSERT INTO schema_migrations (version, name)
-     VALUES ('002_initial_seed', 'Populate initial RAASTA Pakistan demo and National Update Engine catalog')
-     ON CONFLICT (version) DO NOTHING`,
-  );
 }

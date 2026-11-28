@@ -8,7 +8,11 @@ import type {
 } from '../src/types.ts';
 import { persistSyncBatch, readDb, saveSyncEngineState, type DatabaseSchema } from './db.ts';
 import { fetchSourceAnnouncements, type RawDiscoveredItem } from './sourceFetcher.ts';
-import { isDeadlineExpired, processDiscoveredAnnouncement } from './updateProcessor.ts';
+import {
+  isAnnouncementExpired,
+  isDeadlineExpired,
+  processDiscoveredAnnouncement,
+} from './updateProcessor.ts';
 
 let syncLock = false;
 let schedulerTimer: ReturnType<typeof setInterval> | null = null;
@@ -61,7 +65,7 @@ export function sweepExpiredItems(
       (item.status === 'auto_published' ||
         item.status === 'approved' ||
         item.status === 'pending_verification') &&
-      isDeadlineExpired(item.deadline, now)
+      isAnnouncementExpired(item, now)
     ) {
       item.status = 'expired';
       item.lastVerifiedDate = today;
@@ -71,7 +75,7 @@ export function sweepExpiredItems(
         actor,
         action: 'marked_expired',
         targetId: item.id,
-        detail: `Marked update "${item.titleEn}" expired (deadline ${item.deadline} passed).`,
+        detail: `Marked update "${item.titleEn}" expired (deadline ${item.deadline}, published ${item.originalPublishedDate}).`,
       });
       if (db.syncAuditLogs) {
         db.syncAuditLogs.unshift(entry);
@@ -471,7 +475,7 @@ export function startSyncScheduler(): void {
   if (process.env.VERCEL) return;
   if (schedulerTimer || startupTimer) return;
 
-  // Run initial scheduled check 2.5 seconds after server startup (non-blocking)
+  // Run initial scheduled check 1.5 seconds after server startup (non-blocking)
   startupTimer = setTimeout(() => {
     startupTimer = null;
     void (async () => {
@@ -484,7 +488,7 @@ export function startSyncScheduler(): void {
         // Ignore startup check failure
       }
     })();
-  }, 2500);
+  }, 1500);
 
   // Check every 60 seconds whether the scheduled interval has elapsed
   schedulerTimer = setInterval(() => {

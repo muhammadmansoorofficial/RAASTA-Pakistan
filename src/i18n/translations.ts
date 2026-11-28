@@ -44,6 +44,10 @@ export interface TranslationBundle {
     submit: string;
     submitting: string;
     demoTag: string;
+    liveLabel: string;
+    expiredLabel: string;
+    sourceLabel: string;
+    publishedDate: string;
     suggestListing: string;
     eligibility: string;
     requiredDocuments: string;
@@ -61,6 +65,21 @@ export interface TranslationBundle {
     secondaryCta: string;
     searchPlaceholder: string;
     searchButton: string;
+    tickerTitle: string;
+    tickerEmpty: string;
+    rssSectionTitle: string;
+    rssSectionSubtitle: string;
+    latestSectionTitle: string;
+    latestSectionSubtitle: string;
+    jobsSectionTitle: string;
+    jobsSectionSubtitle: string;
+    admissionsSectionTitle: string;
+    admissionsSectionSubtitle: string;
+    scholarshipsSectionTitle: string;
+    scholarshipsSectionSubtitle: string;
+    categoriesHubTitle: string;
+    categoriesHubSubtitle: string;
+    noLiveSectionData: string;
     quickStartTitle: string;
     quickStartSubtitle: string;
     quickCards: Array<{
@@ -164,6 +183,7 @@ export interface TranslationBundle {
     };
     categories: {
       all: string;
+      rss_news: string;
       gov_jobs: string;
       scholarships: string;
       free_courses: string;
@@ -233,7 +253,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       Balochistan: 'Balochistan (Planned)',
     },
     demoBanner:
-      'MVP Demo Notice: Sample opportunities below are clearly labelled DEMO for layout demonstration. Always check the linked official .gov.pk portals for live deadlines and fees.',
+      'Live Source Verification: All active and expired notices below come from verified feeds or official submissions. Always check the linked official source for application forms.',
     common: {
       searchPlaceholder: 'Search by title, department, city, or keyword...',
       all: 'All',
@@ -254,7 +274,11 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       resetFilters: 'Reset Filters',
       submit: 'Submit',
       submitting: 'Submitting...',
-      demoTag: 'DEMO',
+      demoTag: 'ARCHIVE',
+      liveLabel: 'LIVE',
+      expiredLabel: 'EXPIRED',
+      sourceLabel: 'Source',
+      publishedDate: 'Published',
       suggestListing: 'Suggest an Opportunity',
       eligibility: 'Eligibility Criteria',
       requiredDocuments: 'Required Documents',
@@ -265,14 +289,29 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       edit: 'Edit',
     },
     home: {
-      kicker: 'Sindh Citizen Assistance Initiative · Expanding Across Pakistan',
+      kicker: 'Sindh & National Citizen Assistance · Live Verified Sources',
       heroTitle: 'Clear, trusted guidance for education, jobs, and government services.',
       heroSubtitle:
-        'RAASTA Pakistan helps students, families, and workers navigate scholarships, government jobs, NADRA & Sindh documents, everyday bills, and civic complaints in Urdu and English—without middlemen or confusion.',
-      primaryCta: 'Browse Sindh Document Guides',
+        'RAASTA Pakistan helps students, families, and workers navigate live news, scholarships, government jobs, university admissions, NADRA & Sindh documents, everyday bills, and civic complaints in Urdu and English—without middlemen or confusion.',
+      primaryCta: 'Browse Document Guides',
       secondaryCta: 'Explore Scholarships',
-      searchPlaceholder: 'Search jobs, scholarships, NADRA, courses, or city...',
+      searchPlaceholder: 'Search news, jobs, admissions, scholarships, NADRA, or city...',
       searchButton: 'Search Updates',
+      tickerTitle: 'Latest News',
+      tickerEmpty: 'Syncing live verified headlines from monitored Pakistani RSS feeds...',
+      rssSectionTitle: 'RSS News & Live Headlines',
+      rssSectionSubtitle: 'Verified headlines synced automatically from trusted Pakistani news and public RSS feeds.',
+      latestSectionTitle: 'Latest Verified News & Notices',
+      latestSectionSubtitle: 'Current announcements across federal and provincial departments.',
+      jobsSectionTitle: 'All Jobs',
+      jobsSectionSubtitle: 'Latest government, police, armed forces, and public sector recruitment updates.',
+      admissionsSectionTitle: 'University Admissions',
+      admissionsSectionSubtitle: 'Verified admission announcements, entry tests, and university portal notices.',
+      scholarshipsSectionTitle: 'Scholarships',
+      scholarshipsSectionSubtitle: 'Verified student scholarships, study grants, and financial aid notices.',
+      categoriesHubTitle: 'All Citizen & Update Categories',
+      categoriesHubSubtitle: 'Browse live verified updates across all official RAASTA categories and services.',
+      noLiveSectionData: 'No verified live announcements are currently available in this section.',
       quickStartTitle: 'What do you need help with today?',
       quickStartSubtitle: 'Simple starting points designed for every citizen.',
       quickCards: [
@@ -358,8 +397,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       disclaimer:
         'Estimates only: Utility surcharges, FPA, and Finance Act slabs update periodically. Always verify final amounts on your official bill, FBR IRIS, or university portal.',
       tabs: {
-        electricity: 'Electricity Bill (DEMO)',
-        tax: 'Salary Tax (DEMO)',
+        electricity: 'Electricity Bill Estimator',
+        tax: 'Salary Tax Estimator',
         zakat: 'Zakat Calculator',
         merit: 'University Merit',
       },
@@ -392,9 +431,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       standardsTitle: 'Verification & Honesty Standards',
       standardsItems: [
         'We never charge fees or process government payments inside RAASTA.',
-        'All external links point directly to official government or institutional portals.',
-        'Sample records in this MVP are clearly marked DEMO so citizens are never misled.',
-        'Every listing includes verified official dates and clear source attribution.',
+        'All external links point directly to official government, university, or verified news portals.',
+        'Expired announcements are automatically detected and marked EXPIRED so citizens are never misled.',
+        'Every listing includes verified publication dates, deadlines when stated, and clear source attribution.',
       ],
       helplinesTitle: 'Important Pakistani Citizen Helplines',
       contactTitle: 'Send Feedback or Report Incorrect Information',
@@ -414,7 +453,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     updates: {
       title: 'RAASTA National Update Engine',
       subtitle:
-        'Verified updates discovered from official Pakistani portals—classified into clear citizen categories in English, Urdu, and Roman Urdu.',
+        'Verified updates discovered from official Pakistani portals and live RSS feeds—classified into clear citizen categories in English, Urdu, and Roman Urdu.',
       lastSynced: 'Last Sync',
       refresh: 'Refresh',
       monitoredCount: 'Sources Monitored',
@@ -428,6 +467,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       },
       categories: {
         all: 'All Categories',
+        rss_news: 'RSS News & Headlines',
         gov_jobs: 'Latest Government Jobs',
         scholarships: 'Scholarships',
         free_courses: 'Free Courses',
@@ -457,8 +497,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     },
     footer: {
       mission: 'RAASTA Pakistan · Clear public guidance for every citizen.',
-      demoNote: 'MVP includes clearly labelled DEMO records. Always confirm live dates on .gov.pk portals.',
-      sindhFocus: 'Starting in Sindh · Designed for All Pakistan',
+      demoNote: 'Live verified sources only · Always confirm final forms on the linked official portal.',
+      sindhFocus: 'Starting in Sindh · Serving All Pakistan',
     },
   },
   ur: {
@@ -496,7 +536,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       Balochistan: 'بلوچستان (آئندہ)',
     },
     demoBanner:
-      'ایم وی پی ڈیمو نوٹ: نیچے دی گئی مثالی معلومات ڈیمو (DEMO) کے طور پر درج ہیں۔ حتمی تاریخوں اور فیس کے لیے ہمیشہ سرکاری ویب سائٹ دیکھیں۔',
+      'لائیو پورٹل تصدیق: نیچے دی گئی تمام معلومات مستند سرکاری پورٹلز اور فیڈز سے لی گئی ہیں۔ حتمی تاریخوں کے لیے متعلقہ سرکاری لنک ملاحظہ کریں۔',
     common: {
       searchPlaceholder: 'عنوان، محکمہ، شہر یا لفظ تلاش کریں...',
       all: 'تمام',
@@ -517,7 +557,11 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       resetFilters: 'فلٹر صاف کریں',
       submit: 'جمع کرائیں',
       submitting: 'جمع ہو رہا ہے...',
-      demoTag: 'ڈیمو',
+      demoTag: 'آرکائیو',
+      liveLabel: 'لائیو',
+      expiredLabel: 'میعاد ختم',
+      sourceLabel: 'ذریعہ',
+      publishedDate: 'اشاعت',
       suggestListing: 'نیا موقع تجویز کریں',
       eligibility: 'اہلیت کے معیار',
       requiredDocuments: 'ضروری دستاویزات',
@@ -528,14 +572,29 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       edit: 'ترمیم کریں',
     },
     home: {
-      kicker: 'سندھ عوامی رہنمائی اقدام · پورے پاکستان کے لیے توسیع',
+      kicker: 'سندھ اور قومی عوامی رہنمائی · مستند لائیو ذرائع',
       heroTitle: 'تعلیم، روزگار اور سرکاری خدمات کے لیے آسان اور مستند رہنمائی۔',
       heroSubtitle:
-        'راستہ پاکستان عام شہریوں اور طلبہ کو اسکالرشپ، سرکاری ملازمتوں، نادرا و سندھ دستاویزات، روزمرہ حساب کتاب اور عوامی مسائل درج کرنے میں اردو اور انگریزی میں مدد دیتا ہے۔',
-      primaryCta: 'سندھ دستاویزات گائیڈ دیکھیں',
+        'راستہ پاکستان عام شہریوں اور طلبہ کو تازہ ترین خبروں، اسکالرشپ، سرکاری ملازمتوں، یونیورسٹی داخلوں، نادرا و سندھ دستاویزات اور عوامی مسائل میں اردو اور انگریزی میں مدد دیتا ہے۔',
+      primaryCta: 'دستاویزات گائیڈ دیکھیں',
       secondaryCta: 'اسکالرشپ دیکھیں',
-      searchPlaceholder: 'ملازمت، اسکالرشپ، نادرا، کورس یا شہر تلاش کریں...',
+      searchPlaceholder: 'خبریں، ملازمت، داخلے، اسکالرشپ، نادرا یا شہر تلاش کریں...',
       searchButton: 'تلاش کریں',
+      tickerTitle: 'تازہ ترین خبریں',
+      tickerEmpty: 'پاکستانی آر ایس ایس ذرائع سے تازہ ترین مستند خبریں لوڈ ہو رہی ہیں...',
+      rssSectionTitle: 'آر ایس ایس اور تازہ ترین خبریں',
+      rssSectionSubtitle: 'مستند پاکستانی نیوز اور سرکاری آر ایس ایس فیڈز سے خودکار حاصل کردہ سرخیاں۔',
+      latestSectionTitle: 'تازہ ترین مستند خبریں اور اعلانات',
+      latestSectionSubtitle: 'وفاقی اور صوبائی محکموں کے تازہ ترین اعلانات۔',
+      jobsSectionTitle: 'تمام ملازمتیں',
+      jobsSectionSubtitle: 'تازہ ترین سرکاری، پولیس، مسلح افواج اور عوامی شعبے کی بھرتیاں۔',
+      admissionsSectionTitle: 'یونیورسٹی داخلے',
+      admissionsSectionSubtitle: 'پاکستانی جامعات کے مستند داخلہ نوٹس، انٹری ٹیسٹ اور میرٹ اعلانات۔',
+      scholarshipsSectionTitle: 'اسکالرشپ',
+      scholarshipsSectionSubtitle: 'طلبہ کے لیے مستند اسکالرشپ اور تعلیمی وظائف۔',
+      categoriesHubTitle: 'تمام زمرے اور خدمات',
+      categoriesHubSubtitle: 'تمام سرکاری زمروں، پورٹلز اور شہری خدمات میں تازہ اعلانات دیکھیں۔',
+      noLiveSectionData: 'اس حصے میں فی الحال کوئی مستند لائیو ریکارڈ دستیاب نہیں ہے۔',
       quickStartTitle: 'آج آپ کو کس چیز میں مدد چاہیے؟',
       quickStartSubtitle: 'ہر شہری کے لیے آسان اور سیدھے راستے۔',
       quickCards: [
@@ -618,8 +677,8 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       disclaimer:
         'یہ صرف اندازہ ہے۔ حتمی رقم کے لیے ہمیشہ اپنا سرکاری بل، FBR پورٹل یا یونیورسٹی میرٹ پالیسی دیکھیں۔',
       tabs: {
-        electricity: 'بجلی بل اندازہ (ڈیمو)',
-        tax: 'تنخواہ ٹیکس (ڈیمو)',
+        electricity: 'بجلی بل اندازہ',
+        tax: 'تنخواہ ٹیکس اندازہ',
         zakat: 'زکوٰۃ کیلکولیٹر',
         merit: 'یونیورسٹی میرٹ',
       },
@@ -650,9 +709,9 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       standardsTitle: 'تصدیق اور دیانت داری کے اصول',
       standardsItems: [
         'ہم کسی سرکاری خدمت کی کوئی فیس نہیں لیتے اور نہ ہی ادائیگی کا کوئی جعلی نظام چلاتے ہیں۔',
-        'ہر موقع کے ساتھ براہِ راست سرکاری ویب سائٹ کا لنک دیا جاتا ہے۔',
-        'اس ایم وی پی میں مثالی ڈیٹا واضح طور پر ڈیمو (DEMO) کے طور پر درج ہے۔',
-        'ہر ریکارڈ کے ساتھ تصدیق شدہ سرکاری تاریخ اور اصل لنک شامل کیا جاتا ہے۔',
+        'ہر موقع کے ساتھ براہِ راست سرکاری ویب سائٹ یا مستند نیوز پورٹل کا لنک دیا جاتا ہے۔',
+        'میعاد گزر جانے والے اعلانات خودکار طور پر EXPIRED کے نشان کے ساتھ الگ دکھائے جاتے ہیں۔',
+        'ہر ریکارڈ کے ساتھ اشاعت کی تاریخ، آخری تاریخ اور اصل ذریعہ شامل کیا جاتا ہے۔',
       ],
       helplinesTitle: 'اہم پاکستانی ہیلپ لائن نمبرز',
       contactTitle: 'رائے دیں یا غلط معلومات کی نشاندہی کریں',
@@ -672,7 +731,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     updates: {
       title: 'راستہ نیشنل اپ ڈیٹ انجن',
       subtitle:
-        'پاکستان کے سرکاری پورٹلز سے حاصل کردہ مستند اعلانات — انگریزی، اردو اور آسان رومن اردو میں۔',
+        'پاکستان کے سرکاری پورٹلز اور آر ایس ایس فیڈز سے حاصل کردہ مستند اعلانات — انگریزی، اردو اور آسان رومن اردو میں۔',
       lastSynced: 'آخری سنک',
       refresh: 'تازہ کریں',
       monitoredCount: 'زیرِ نگرانی ذرائع',
@@ -686,6 +745,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       },
       categories: {
         all: 'تمام زمرے',
+        rss_news: 'آر ایس ایس اور تازہ خبریں',
         gov_jobs: 'تازہ سرکاری ملازمتیں',
         scholarships: 'اسکالرشپ',
         free_courses: 'مفت کورسز',
@@ -715,7 +775,7 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
     },
     footer: {
       mission: 'راستہ پاکستان · ہر شہری کے لیے آسان اور مستند رہنمائی۔',
-      demoNote: 'ایم وی پی میں مثالی ریکارڈز ڈیمو (DEMO) کے طور پر شامل ہیں۔',
+      demoNote: 'صرف مستند لائیو ذرائع · حتمی درخواست کے لیے ہمیشہ اصل سرکاری پورٹل دیکھیں۔',
       sindhFocus: 'سندھ سے آغاز · پورے پاکستان کے لیے',
     },
   },

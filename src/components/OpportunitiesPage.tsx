@@ -1,7 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { CheckCircle2, ExternalLink, Plus, Search, X } from 'lucide-react';
-import type { Language, Opportunity, OpportunityCategory, PageId, Province } from '../types';
+import type {
+  Language,
+  NationalUpdate,
+  Opportunity,
+  OpportunityCategory,
+  PageId,
+  Province,
+} from '../types';
 import type { TranslationBundle } from '../i18n/translations';
+import { isOpportunityExpired, isUpdateExpired } from '../utils/dates';
 import { safeExternalUrl } from '../utils/url';
 
 interface OpportunitiesPageProps {
@@ -10,6 +18,7 @@ interface OpportunitiesPageProps {
   t: TranslationBundle;
   province: Province;
   opportunities: Opportunity[];
+  nationalUpdates?: NationalUpdate[];
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -23,12 +32,75 @@ const CATEGORY_TABS: Array<{ cat: OpportunityCategory; page: PageId }> = [
   { cat: 'course', page: 'courses' },
 ];
 
+function normalizeUrlKey(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\/+$/, '').replace(/^https?:\/\/(www\.)?/, '');
+}
+
+function mapUpdateToOpportunity(
+  upd: NationalUpdate,
+  targetCategory: OpportunityCategory,
+): Opportunity {
+  const expired = isUpdateExpired(upd);
+  return {
+    id: upd.id,
+    category: targetCategory,
+    titleEn: upd.titleEn,
+    titleUr: upd.titleUr,
+    organizationEn: upd.sourceNameEn,
+    organizationUr: upd.sourceNameUr,
+    province: upd.province === 'All' ? 'Federal' : upd.province,
+    cityOrScopeEn: upd.city || upd.province,
+    cityOrScopeUr: upd.city || upd.province,
+    educationLevel: 'See Official Notice',
+    deadline: upd.deadline,
+    stipendOrScopeEn: upd.feeNoteEn,
+    stipendOrScopeUr: upd.feeNoteUr,
+    eligibilityEn: upd.eligibilityEn.length
+      ? upd.eligibilityEn
+      : ['Verify full eligibility criteria on the linked official portal.'],
+    eligibilityUr: upd.eligibilityUr.length
+      ? upd.eligibilityUr
+      : ['مکمل اہلیت سرکاری ویب سائٹ پر ملاحظہ کریں۔'],
+    requiredDocsEn: ['Valid Pakistani CNIC / B-Form', 'Academic Certificates / Supporting Docs'],
+    requiredDocsUr: ['شناختی کارڈ / ب فارم', 'تعلیمی اسناد اور متعلقہ کاغذات'],
+    descriptionEn: upd.summaryEn,
+    descriptionUr: upd.summaryUr,
+    officialUrl: upd.sourceUrl,
+    verifiedSource: upd.trustedSource,
+    lastVerifiedDate: upd.originalPublishedDate || upd.lastVerifiedDate,
+    status: expired ? 'expired' : 'active',
+    isDemo: false,
+    createdAt: upd.discoveredAt,
+  };
+}
+
+function updateMatchesCategory(upd: NationalUpdate, cat: OpportunityCategory): boolean {
+  if (upd.isDemo) return false;
+  if (upd.status !== 'auto_published' && upd.status !== 'approved' && upd.status !== 'expired') {
+    return false;
+  }
+  if (cat === 'scholarship') return upd.category === 'scholarships';
+  if (cat === 'job') {
+    return (
+      upd.category === 'gov_jobs' ||
+      upd.category === 'police_recruitment' ||
+      upd.category === 'armed_forces'
+    );
+  }
+  if (cat === 'course') return upd.category === 'free_courses';
+  if (cat === 'internship') {
+    return /\binternship\b/i.test(`${upd.titleEn} ${upd.summaryEn}`);
+  }
+  return false;
+}
+
 export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
   category,
   language,
   t,
   province,
   opportunities,
+  nationalUpdates = [],
   loading,
   error,
   onRetry,
@@ -58,10 +130,23 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
           ? 'internships'
           : 'courses';
 
-  const categoryItems = useMemo(
-    () => opportunities.filter((o) => o.category === category),
-    [opportunities, category],
-  );
+  const categoryItems = useMemo(() => {
+    const manual = opportunities
+      .filter((o) => !o.isDemo && o.category === category)
+      .map((o) => ({
+        ...o,
+        status: isOpportunityExpired(o) ? ('expired' as const) : o.status,
+      }));
+    const seenUrls = new Set(manual.map((m) => normalizeUrlKey(m.officialUrl)));
+    const liveFromUpdates = nationalUpdates
+      .filter((u) => updateMatchesCategory(u, category) && !seenUrls.has(normalizeUrlKey(u.sourceUrl)))
+      .map((u) => mapUpdateToOpportunity(u, category));
+    const combined = [...manual, ...liveFromUpdates];
+    return [
+      ...combined.filter((i) => !isOpportunityExpired(i)),
+      ...combined.filter((i) => isOpportunityExpired(i)),
+    ];
+  }, [opportunities, nationalUpdates, category]);
 
   const educationLevels = useMemo(() => {
     const set = new Set(categoryItems.map((i) => i.educationLevel));
@@ -71,8 +156,10 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return categoryItems.filter((item) => {
+      const expired = isOpportunityExpired(item);
       if (province !== 'All' && item.province !== province) return false;
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (statusFilter === 'active' && expired) return false;
+      if (statusFilter === 'expired' && !expired) return false;
       if (educationFilter !== 'All' && item.educationLevel !== educationFilter) return false;
       if (!q) return true;
       return (
@@ -147,8 +234,8 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
         </button>
       </div>
 
-      {/* Explicit MVP DEMO Notice */}
-      <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+      {/* Live Source Verification Note */}
+      <div className="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-900/60 rounded-lg px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200">
         {t.demoBanner}
       </div>
 
@@ -258,86 +345,99 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
       ) : filtered.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3">
           <p className="text-base font-bold text-slate-900 dark:text-white">{t.common.emptyTitle}</p>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{t.common.emptySubtitle}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setSearch('');
-              setEducationFilter('All');
-              setStatusFilter('all');
-            }}
-            className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
-          >
-            {t.common.resetFilters}
-          </button>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {categoryItems.length === 0 ? t.home.noLiveSectionData : t.common.emptySubtitle}
+          </p>
+          {(search || educationFilter !== 'All' || statusFilter !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setEducationFilter('All');
+                setStatusFilter('all');
+              }}
+              className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg cursor-pointer"
+            >
+              {t.common.resetFilters}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((item) => (
-            <article
-              key={item.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between gap-4"
-            >
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  {item.isDemo && (
-                    <>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400">{t.common.demoTag}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  <span>{t.provinces[item.province]}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{item.educationLevel}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className={item.status === 'expired' ? 'text-red-700 dark:text-red-400 font-semibold' : 'text-emerald-800 dark:text-emerald-400 font-semibold'}>
-                    {item.status === 'expired' ? t.common.expired : t.common.active}
-                  </span>
-                </div>
+          {filtered.map((item) => {
+            const expired = isOpportunityExpired(item);
+            return (
+              <article
+                key={item.id}
+                className={`bg-white dark:bg-slate-900 border rounded-xl p-5 flex flex-col justify-between gap-4 ${
+                  expired
+                    ? 'border-red-200/80 dark:border-red-900/60'
+                    : 'border-slate-200 dark:border-slate-800'
+                }`}
+              >
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    {expired ? (
+                      <span className="badge-expired-glow">{t.common.expiredLabel}</span>
+                    ) : (
+                      <span className="badge-live">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"
+                          aria-hidden="true"
+                        />
+                        <span>{t.common.liveLabel}</span>
+                      </span>
+                    )}
+                    <span>{t.provinces[item.province]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{item.educationLevel}</span>
+                  </div>
 
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
-                  {language === 'ur' ? item.titleUr : item.titleEn}
-                </h2>
-                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  {language === 'ur' ? item.organizationUr : item.organizationEn}
-                </p>
-                <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2">
-                  {language === 'ur' ? item.descriptionUr : item.descriptionEn}
-                </p>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white leading-snug">
+                    {language === 'ur' ? item.titleUr : item.titleEn}
+                  </h2>
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                    {language === 'ur' ? item.organizationUr : item.organizationEn}
+                  </p>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 line-clamp-2">
+                    {language === 'ur' ? item.descriptionUr : item.descriptionEn}
+                  </p>
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
-                  <span>
-                    {t.common.deadline}: <strong className="text-slate-900 dark:text-white">{item.deadline}</strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                     <span>
-                      {t.common.lastVerified}: {item.lastVerifiedDate}
+                      {t.common.deadline}:{' '}
+                      <strong className="text-slate-900 dark:text-white">{item.deadline}</strong>
                     </span>
-                  </span>
+                    <span className="inline-flex items-center gap-1 text-emerald-800 dark:text-emerald-400">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>
+                        {t.common.publishedDate}: {item.lastVerifiedDate}
+                      </span>
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSelectedItem(item)}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg whitespace-nowrap cursor-pointer"
-                >
-                  {t.common.viewDetails}
-                </button>
-                <a
-                  href={safeExternalUrl(item.officialUrl)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg whitespace-nowrap"
-                >
-                  <span>{t.common.officialWebsite}</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-            </article>
-          ))}
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedItem(item)}
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg whitespace-nowrap cursor-pointer"
+                  >
+                    {t.common.viewDetails}
+                  </button>
+                  <a
+                    href={safeExternalUrl(item.officialUrl)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg whitespace-nowrap"
+                  >
+                    <span>{t.common.officialWebsite}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
@@ -348,11 +448,16 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  {selectedItem.isDemo && (
-                    <>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400">{t.common.demoTag}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
+                  {isOpportunityExpired(selectedItem) ? (
+                    <span className="badge-expired-glow">{t.common.expiredLabel}</span>
+                  ) : (
+                    <span className="badge-live">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-emerald-600 dark:bg-emerald-400"
+                        aria-hidden="true"
+                      />
+                      <span>{t.common.liveLabel}</span>
+                    </span>
                   )}
                   <span>{t.provinces[selectedItem.province]}</span>
                   <span aria-hidden="true">·</span>
@@ -388,7 +493,7 @@ export const OpportunitiesPage: React.FC<OpportunitiesPageProps> = ({
                 <p className="font-semibold text-slate-900 dark:text-white mt-0.5">{selectedItem.educationLevel}</p>
               </div>
               <div>
-                <p className="text-slate-500 dark:text-slate-400">{t.common.lastVerified}</p>
+                <p className="text-slate-500 dark:text-slate-400">{t.common.publishedDate}</p>
                 <p className="font-semibold text-slate-900 dark:text-white mt-0.5">{selectedItem.lastVerifiedDate}</p>
               </div>
             </div>

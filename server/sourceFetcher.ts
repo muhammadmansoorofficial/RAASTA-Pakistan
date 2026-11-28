@@ -167,6 +167,33 @@ function resolveItemUrl(candidate: string, baseUrl: string): string {
   return baseUrl;
 }
 
+const SPAM_JUNK_REGEX =
+  /\b(casino|online\s+casino|spinsup|goldwin|chicken\s+road|sports\s*bet|sportsbook|lucky\s+hunter|spinrise|royal\s+reels|royal\s+ace|spree\s+casino|let['’]?s\s+lucky|slot\s+machine|jackpot|roulette|blackjack|poker|baccarat|gambling|betting\s+app|1xbet|melbet|mostbet|aviator\s+game|cialis|viagra|porn|xxx|escort)\b/i;
+
+const CHROME_JUNK_REGEX =
+  /\b(diamond\s+jubilee|estd\.\s*\d{4}|skip\s+to\s+(?:main\s+)?content|cookie\s+policy|privacy\s+policy|terms\s+(?:and\s+conditions|of\s+use)|all\s+rights\s+reserved|copyright\s+©)\b/i;
+
+export function isSpamOrJunkEntry(title: string, url: string, content: string): boolean {
+  const combined = `${title}\n${url}\n${content}`;
+  if (SPAM_JUNK_REGEX.test(combined)) return true;
+  if (CHROME_JUNK_REGEX.test(title)) return true;
+  if (/^\s*university\s+of\s+karachi\s+جامعہ\s+کراچی/i.test(title)) return true;
+  return false;
+}
+
+function normalizeUrlForDedupe(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    parsed.hash = '';
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid']) {
+      parsed.searchParams.delete(key);
+    }
+    return parsed.toString().replace(/\/+$/, '').toLowerCase();
+  } catch {
+    return rawUrl.trim().toLowerCase();
+  }
+}
+
 function detectsAccessRestriction(status: number, body: string): string | null {
   if (status === 401 || status === 403) {
     return `HTTP ${status}: Portal restricted automated access or requires login (not bypassed).`;
@@ -254,7 +281,16 @@ export function extractItemsFromBody(
   baseUrl: string,
 ): RawDiscoveredItem[] {
   const items: RawDiscoveredItem[] = [];
+  const seenKeys = new Set<string>();
   const trimmed = body.trim();
+
+  const pushUnique = (item: RawDiscoveredItem) => {
+    if (!item.title || isSpamOrJunkEntry(item.title, item.url, item.content)) return;
+    const key = `${normalizeUrlForDedupe(item.url)}::${item.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80)}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    items.push(item);
+  };
 
   // Support JSON API & JSON Feed 1.x (even when sourceType is rss if feed returns application/feed+json)
   if (sourceType === 'api' || (sourceType === 'rss' && trimmed.startsWith('{'))) {
@@ -268,7 +304,7 @@ export function extractItemsFromBody(
             ? (parsed as { data: unknown[] }).data
             : [];
 
-      for (const entry of list.slice(0, 20)) {
+      for (const entry of list.slice(0, 25)) {
         if (!entry || typeof entry !== 'object') continue;
         const rec = entry as Record<string, unknown>;
         const title = stripTags(String(rec.title ?? rec.name ?? '')).slice(0, 220);
@@ -283,7 +319,7 @@ export function extractItemsFromBody(
           String(rec.date_published ?? rec.publishedAt ?? rec.publishedDate ?? rec.date ?? ''),
         );
         if (title) {
-          items.push({
+          pushUnique({
             title,
             url,
             content: content.slice(0, 2000),
@@ -333,7 +369,7 @@ export function extractItemsFromBody(
       ).slice(0, 2000);
       const publishedDate = normalizeIsoDate(stripTags(dateMatch?.[1] ?? ''));
       if (title) {
-        items.push({ title, url, content, publishedDate });
+        pushUnique({ title, url, content, publishedDate });
       }
     }
     return items;
@@ -354,7 +390,7 @@ export function extractItemsFromBody(
         .replace(/\.[a-z0-9]+$/i, '')
         .trim();
       if (derivedTitle.length < 6) continue;
-      items.push({
+      pushUnique({
         title: derivedTitle.slice(0, 200),
         url: resolveItemUrl(loc, baseUrl),
         content: `Official portal update indexed from sitemap path: ${loc}`,
@@ -367,12 +403,12 @@ export function extractItemsFromBody(
   // Permitted HTML extraction: inspect announcement-like links (excluding nav/login/bare-domain links)
   const anchorRegex = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
   const keywordRegex =
-    /\b(job|jobs|vacancy|vacancies|career|careers|recruitment|scholarship|scholarships|admission|admissions|course|courses|training|notice|announcement|announcements|advertisement|merit|grant|bisp|nadra|hec|fpsc|spsc|ppsc|kppsc|bpsc|navttc|apply|open|2026|2027)\b/i;
+    /\b(job|jobs|vacancy|vacancies|career|careers|recruitment|scholarship|scholarships|admission|admissions|course|courses|training|notice|announcement|announcements|advertisement|merit|grant|bisp|nadra|hec|fpsc|spsc|ppsc|kppsc|bpsc|navttc|apply|open|2025|2026|2027)\b/i;
   const navSkipPathRegex = /\/(login|signin|register|contact|about|policies|sitemap|privacy|terms|faq)\/?$/i;
   const genericTextRegex = /^(www\.|https?:\/\/|more about |read more|view all|click here|home\b)/i;
-  const seenUrls = new Set<string>();
+  const baseNormalized = normalizeUrlForDedupe(baseUrl);
   let match: RegExpExecArray | null;
-  while ((match = anchorRegex.exec(body)) !== null && items.length < 10) {
+  while ((match = anchorRegex.exec(body)) !== null && items.length < 12) {
     const href = match[1];
     if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('mailto:')) {
       continue;
@@ -384,15 +420,35 @@ export function extractItemsFromBody(
       .slice(0, 200);
     if (text.length < 22 || genericTextRegex.test(text)) continue;
     const resolved = resolveItemUrl(href, baseUrl);
-    if (navSkipPathRegex.test(new URL(resolved).pathname)) continue;
+    if (normalizeUrlForDedupe(resolved) === baseNormalized) continue;
+    try {
+      const parsedResolved = new URL(resolved);
+      if (navSkipPathRegex.test(parsedResolved.pathname)) continue;
+      if (parsedResolved.pathname === '/' && !parsedResolved.search) continue;
+    } catch {
+      continue;
+    }
     if (!keywordRegex.test(`${text} ${href}`)) continue;
-    if (seenUrls.has(resolved)) continue;
-    seenUrls.add(resolved);
-    items.push({
+
+    // Extract nearby date context from surrounding HTML snippet when available
+    const windowStart = Math.max(0, match.index - 180);
+    const windowEnd = Math.min(body.length, match.index + match[0].length + 220);
+    const nearbyHtml = body.slice(windowStart, windowEnd);
+    const timeAttrMatch = /<time[^>]*datetime=["']([^"']+)["']/i.exec(nearbyHtml);
+    const isoNearMatch = /\b(202[4-7]-\d{2}-\d{2})\b/.exec(nearbyHtml);
+    const textDateNearMatch =
+      /\b([0-3]?\d\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*,?\s+202[4-7]|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d,?\s+202[4-7])\b/i.exec(
+        stripTags(nearbyHtml),
+      );
+    const publishedDate = normalizeIsoDate(
+      timeAttrMatch?.[1] || isoNearMatch?.[1] || textDateNearMatch?.[1] || '',
+    );
+
+    pushUnique({
       title: text,
       url: resolved,
       content: text,
-      publishedDate: '',
+      publishedDate,
     });
   }
 
@@ -429,7 +485,7 @@ async function isRobotsDisallowed(origin: string): Promise<boolean> {
 
 async function safeFetchPage(
   targetUrl: string,
-  timeoutMs = 4500,
+  timeoutMs = 7000,
 ): Promise<
   | { ok: true; finalUrl: string; status: number; statusText: string; body: string }
   | { ok: false; skipped?: boolean; error: string }
@@ -438,7 +494,7 @@ async function safeFetchPage(
     const res = await fetch(targetUrl, {
       method: 'GET',
       headers: {
-        'User-Agent': 'RAASTA-Pakistan-CivicMonitor/1.0 (+https://pakistan.gov.pk)',
+        'User-Agent': 'Mozilla/5.0 (compatible; RAASTA-Pakistan/2.0; +https://pakistan.gov.pk)',
         Accept: 'application/rss+xml, application/atom+xml, application/xml, application/feed+json, application/json, text/html;q=0.9',
       },
       redirect: 'follow',
@@ -466,6 +522,13 @@ async function safeFetchPage(
       return {
         ok: false,
         error: `HTTP ${res.status} (${res.statusText || 'Request failed'})`,
+      };
+    }
+
+    if (!body || !body.trim()) {
+      return {
+        ok: false,
+        error: 'Empty response returned by source endpoint.',
       };
     }
 
@@ -497,7 +560,7 @@ export async function fetchSourceAnnouncements(source: MonitoredSource): Promise
     };
   }
 
-  const fetched = await safeFetchPage(safety.url.toString(), 4500);
+  const fetched = await safeFetchPage(safety.url.toString(), 7000);
   if (!fetched.ok) {
     return {
       status: fetched.skipped ? 'skipped' : 'error',
@@ -509,23 +572,40 @@ export async function fetchSourceAnnouncements(source: MonitoredSource): Promise
   // If source is RSS or HTML, check for <link rel="alternate" type="application/rss+xml|atom+xml">
   if (
     (source.sourceType === 'rss' || source.sourceType === 'html') &&
-    !isXmlFeedBody(fetched.body)
+    !isXmlFeedBody(fetched.body) &&
+    !(source.sourceType === 'rss' && fetched.body.trim().startsWith('{'))
   ) {
     const discoveredFeeds = discoverAlternateFeedUrls(fetched.body, fetched.finalUrl);
     for (const feedUrl of discoveredFeeds) {
       const feedSafety = await validateSafePublicUrl(feedUrl);
       if (!feedSafety.safe) continue;
-      const feedRes = await safeFetchPage(feedUrl, 4000);
-      if (feedRes.ok) {
+      const feedRes = await safeFetchPage(feedUrl, 5000);
+      if (feedRes.ok && (isXmlFeedBody(feedRes.body) || feedRes.body.trim().startsWith('{'))) {
         const feedItems = extractItemsFromBody(feedRes.body, 'rss', feedRes.finalUrl);
         if (feedItems.length > 0) {
           return { status: 'ok', error: null, items: feedItems };
         }
       }
     }
+
+    if (source.sourceType === 'rss') {
+      return {
+        status: 'error',
+        error: 'Endpoint returned HTML instead of valid RSS/Atom XML or JSON feed.',
+        items: [],
+      };
+    }
   }
 
   const items = extractItemsFromBody(fetched.body, source.sourceType, fetched.finalUrl);
+  if (source.sourceType === 'rss' && items.length === 0) {
+    return {
+      status: 'error',
+      error: 'RSS/Atom feed parsed cleanly but contained zero valid non-spam items.',
+      items: [],
+    };
+  }
+
   return {
     status: 'ok',
     error: null,

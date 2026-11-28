@@ -41,7 +41,78 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes raasta-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.raasta-ticker-viewport {
+  overflow: hidden;
+  position: relative;
+}
+
+.raasta-ticker-track {
+  display: flex;
+  width: max-content;
+  animation: raasta-marquee 52s linear infinite;
+  will-change: transform;
+}
+
+.raasta-ticker-viewport:hover .raasta-ticker-track,
+.raasta-ticker-viewport:focus-within .raasta-ticker-track {
+  animation-play-state: paused;
+}
+
+.badge-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background-color: rgb(236 253 245);
+  color: rgb(6 95 70);
+  border: 1px solid rgb(167 243 208);
+  white-space: nowrap;
+}
+
+.dark .badge-live {
+  background-color: rgba(6, 78, 59, 0.55);
+  color: rgb(110 231 183);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.badge-expired-glow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background-color: rgb(220 38 38);
+  color: #ffffff;
+  border: 1px solid rgb(248 113 113);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.65);
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .raasta-ticker-viewport {
+    overflow-x: auto;
+  }
+  .raasta-ticker-track {
+    animation: none !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
