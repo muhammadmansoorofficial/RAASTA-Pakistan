@@ -8,8 +8,23 @@ import {
   deleteOpportunityById,
   deleteProblemById,
   getAdminCredential,
+  getAdminOverviewData,
   getDbMode,
+  getDocumentGuides,
+  getEngineOverviewData,
+  getGuideById,
+  getHealthCounts,
+  getMonitoredSourceById,
+  getNationalUpdateById,
+  getNotificationSubscriptionById,
+  getOpportunityById,
   getOrCreateSessionSecret,
+  getProblemById,
+  getProblemCount,
+  getPublicOpportunities,
+  getPublicProblems,
+  getPublishedAlertsSnapshot,
+  getUpdatesFeedContext,
   hashPassword,
   initDb,
   insertAuditLogEntry,
@@ -205,15 +220,11 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/health',
     asyncHandler(async (_req, res) => {
-      const db = await readDb();
+      const counts = await getHealthCounts();
       res.json({
         ok: true,
         database: getDbMode(),
-        counts: {
-          opportunities: db.opportunities.filter((o) => o.status === 'active').length,
-          guides: db.guides.length,
-          problems: db.problems.length,
-        },
+        counts,
       });
     }),
   );
@@ -222,14 +233,14 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/opportunities',
     asyncHandler(async (req, res) => {
-      const db = await readDb();
+      const allPublic = await getPublicOpportunities();
       const category = cleanStr(req.query.category, 30);
       const province = cleanStr(req.query.province, 40);
       const includeExpired = req.query.includeExpired !== 'false';
 
-      let items = db.opportunities.filter(
-        (o) => o.status === 'active' || (includeExpired && o.status === 'expired'),
-      );
+      let items = includeExpired
+        ? allPublic
+        : allPublic.filter((o) => o.status === 'active');
       if (category && category !== 'all') {
         items = items.filter((o) => o.category === category);
       }
@@ -310,9 +321,8 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/guides',
     asyncHandler(async (req, res) => {
-      const db = await readDb();
+      let items = await getDocumentGuides();
       const province = cleanStr(req.query.province, 40);
-      let items = db.guides;
       if (province && province !== 'All') {
         items = items.filter((g) => g.province === province || g.province === 'Federal');
       }
@@ -324,8 +334,8 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/problems',
     asyncHandler(async (_req, res) => {
-      const db = await readDb();
-      res.json({ items: db.problems.map(toPublicProblem) });
+      const items = await getPublicProblems();
+      res.json({ items });
     }),
   );
 
@@ -360,9 +370,9 @@ export async function createApiApp(): Promise<Express> {
         return;
       }
 
-      const db = await readDb();
+      const existingCount = await getProblemCount();
       const now = new Date().toISOString();
-      const randomNum = 1050 + db.problems.length + Math.floor(Math.random() * 90);
+      const randomNum = 1050 + existingCount + Math.floor(Math.random() * 90);
       const prefix = province === 'Sindh' ? 'SND' : 'PAK';
       const report: ProblemReport = {
         id: `prb-${crypto.randomBytes(4).toString('hex')}`,
@@ -418,8 +428,14 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/updates',
     asyncHandler(async (req, res) => {
-      const db = await readDb();
-      const sweep = sweepExpiredItems(db, 'scheduler');
+      const ctx = await getUpdatesFeedContext();
+      const sweep = sweepExpiredItems(
+        {
+          nationalUpdates: ctx.nationalUpdates,
+          opportunities: ctx.activeOpportunities,
+        },
+        'scheduler',
+      );
       if (sweep.expiredCount > 0) {
         await persistSyncBatch({
           updates: sweep.expiredUpdates,
@@ -436,7 +452,7 @@ export async function createApiApp(): Promise<Express> {
       const todayMs = Date.now();
       const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
-      let items = db.nationalUpdates.filter(
+      let items = ctx.nationalUpdates.filter(
         (u) =>
           u.status === 'auto_published' ||
           u.status === 'approved' ||
@@ -477,8 +493,8 @@ export async function createApiApp(): Promise<Express> {
 
       res.json({
         items,
-        lastSuccessfulSyncAt: db.syncEngineState.lastSuccessfulSyncAt,
-        totalMonitoredSources: db.monitoredSources.filter((s) => s.enabled).length,
+        lastSuccessfulSyncAt: ctx.syncEngineState.lastSuccessfulSyncAt,
+        totalMonitoredSources: ctx.enabledSourcesCount,
       });
     }),
   );
@@ -486,15 +502,14 @@ export async function createApiApp(): Promise<Express> {
   app.get(
     '/api/notifications/match',
     asyncHandler(async (req, res) => {
-      const db = await readDb();
+      const published = await getPublishedAlertsSnapshot();
       const province = (cleanStr(req.query.province, 40) || 'All') as Province;
       const rawCats = cleanStr(req.query.categories, 300);
       const categories = rawCats
         ? rawCats.split(',').map((c) => c.trim()).filter(Boolean)
         : [];
 
-      const matches = db.nationalUpdates
-        .filter((u) => u.status === 'auto_published' || u.status === 'approved')
+      const matches = published
         .filter(
           (u) =>
             province === 'All' ||
@@ -550,13 +565,13 @@ export async function createApiApp(): Promise<Express> {
         validTopics.includes(t as NotificationTopic),
       );
 
-      const db = await readDb();
       const existingId = cleanStr(body.subscriptionId, 40);
       const now = new Date().toISOString();
 
-      const existing = existingId
-        ? db.notificationSubscriptions.find((s) => s.id === existingId)
-        : undefined;
+      const [existing, published] = await Promise.all([
+        existingId ? getNotificationSubscriptionById(existingId) : Promise.resolve(null),
+        getPublishedAlertsSnapshot(),
+      ]);
 
       const savedId = existing
         ? existing.id
@@ -571,8 +586,7 @@ export async function createApiApp(): Promise<Express> {
         updatedAt: now,
       });
 
-      const matchedAlerts = db.nationalUpdates
-        .filter((u) => u.status === 'auto_published' || u.status === 'approved')
+      const matchedAlerts = published
         .filter(
           (u) =>
             province === 'All' ||
@@ -884,13 +898,8 @@ export async function createApiApp(): Promise<Express> {
     '/api/admin/overview',
     requireAdmin,
     asyncHandler(async (_req, res) => {
-      const db = await readDb();
-      res.json({
-        opportunities: db.opportunities,
-        guides: db.guides,
-        problems: db.problems,
-        contactMessages: db.contactMessages,
-      });
+      const overview = await getAdminOverviewData();
+      res.json(overview);
     }),
   );
 
@@ -957,8 +966,7 @@ export async function createApiApp(): Promise<Express> {
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
       const body = req.body as Record<string, unknown>;
-      const db = await readDb();
-      const current = db.opportunities.find((o) => o.id === id);
+      const current = await getOpportunityById(id);
       if (!current) {
         res.status(404).json({ error: 'Listing not found.' });
         return;
@@ -1121,8 +1129,7 @@ export async function createApiApp(): Promise<Express> {
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
       const body = req.body as Record<string, unknown>;
-      const db = await readDb();
-      const current = db.guides.find((g) => g.id === id);
+      const current = await getGuideById(id);
       if (!current) {
         res.status(404).json({ error: 'Guide not found.' });
         return;
@@ -1166,8 +1173,7 @@ export async function createApiApp(): Promise<Express> {
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
       const body = req.body as Record<string, unknown>;
-      const db = await readDb();
-      const current = db.problems.find((p) => p.id === id);
+      const current = await getProblemById(id);
       if (!current) {
         res.status(404).json({ error: 'Problem report not found.' });
         return;
@@ -1208,13 +1214,13 @@ export async function createApiApp(): Promise<Express> {
     '/api/admin/engine/overview',
     requireAdmin,
     asyncHandler(async (_req, res) => {
-      const db = await readDb();
+      const data = await getEngineOverviewData();
       res.json({
-        stats: computeEngineStats(db),
-        sources: db.monitoredSources,
-        updates: db.nationalUpdates,
-        auditLogs: db.syncAuditLogs.slice(0, 60),
-        subscriptionCount: db.notificationSubscriptions.length,
+        stats: computeEngineStats(data),
+        sources: data.monitoredSources,
+        updates: data.nationalUpdates,
+        auditLogs: data.syncAuditLogs.slice(0, 60),
+        subscriptionCount: data.subscriptionCount,
       });
     }),
   );
@@ -1224,14 +1230,14 @@ export async function createApiApp(): Promise<Express> {
     requireAdmin,
     asyncHandler(async (_req, res) => {
       const result = await runSyncCycle('manual_sync');
-      const db = await readDb();
+      const data = await getEngineOverviewData();
       res.json({
         ok: result.ok,
         summary: result.summary,
-        stats: computeEngineStats(db),
-        sources: db.monitoredSources,
-        updates: db.nationalUpdates,
-        auditLogs: db.syncAuditLogs.slice(0, 60),
+        stats: computeEngineStats(data),
+        sources: data.monitoredSources,
+        updates: data.nationalUpdates,
+        auditLogs: data.syncAuditLogs.slice(0, 60),
       });
     }),
   );
@@ -1345,8 +1351,7 @@ export async function createApiApp(): Promise<Express> {
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
       const body = req.body as Record<string, unknown>;
-      const db = await readDb();
-      const current = db.monitoredSources.find((s) => s.id === id);
+      const current = await getMonitoredSourceById(id);
       if (!current) {
         res.status(404).json({ error: 'Monitored source not found.' });
         return;
@@ -1416,8 +1421,7 @@ export async function createApiApp(): Promise<Express> {
     requireAdmin,
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
-      const db = await readDb();
-      const target = db.monitoredSources.find((s) => s.id === id);
+      const target = await getMonitoredSourceById(id);
       if (!target) {
         res.status(404).json({ error: 'Monitored source not found.' });
         return;
@@ -1445,15 +1449,15 @@ export async function createApiApp(): Promise<Express> {
         res.status(404).json({ error: 'Monitored source not found.' });
         return;
       }
-      const db = await readDb();
+      const data = await getEngineOverviewData();
       res.json({
         ok: result.ok,
         summary: result.summary,
         source: result.source,
-        stats: computeEngineStats(db),
-        sources: db.monitoredSources,
-        updates: db.nationalUpdates,
-        auditLogs: db.syncAuditLogs.slice(0, 60),
+        stats: computeEngineStats(data),
+        sources: data.monitoredSources,
+        updates: data.nationalUpdates,
+        auditLogs: data.syncAuditLogs.slice(0, 60),
       });
     }),
   );
@@ -1563,8 +1567,7 @@ export async function createApiApp(): Promise<Express> {
     asyncHandler(async (req, res) => {
       const id = cleanStr(req.params.id, 80);
       const body = req.body as Record<string, unknown>;
-      const db = await readDb();
-      const current = db.nationalUpdates.find((u) => u.id === id);
+      const current = await getNationalUpdateById(id);
       if (!current) {
         res.status(404).json({ error: 'National update not found.' });
         return;

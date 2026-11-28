@@ -129,10 +129,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       const headers: Record<string, string> = {};
       if (currentToken) headers.Authorization = `Bearer ${currentToken}`;
       const res = await fetch('/api/admin/status', { headers });
-      const data = (await res.json()) as AdminStatusResponse;
+      const data = (await res.json()) as AdminStatusResponse & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Unable to verify admin status.');
+      }
       setAuthStatus(data);
-    } catch {
-      setAuthErr('Unable to verify admin status.');
+    } catch (err) {
+      setAuthErr(err instanceof Error ? err.message : 'Unable to verify admin status.');
     } finally {
       setAuthLoading(false);
     }

@@ -208,11 +208,15 @@ const DDL_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_problems_created_at ON problem_reports (created_at DESC)`,
 ];
 
-export async function pgUpsertOpportunity(
-  sql: NeonSql,
+export interface SqlStatement {
+  query: string;
+  params: unknown[];
+}
+
+export function buildUpsertOpportunityQuery(
   item: Opportunity,
   preserveExisting = false,
-): Promise<void> {
+): SqlStatement {
   const onConflict = preserveExisting
     ? 'ON CONFLICT (id) DO NOTHING'
     : `ON CONFLICT (id) DO UPDATE SET
@@ -242,8 +246,8 @@ export async function pgUpsertOpportunity(
         submitted_by = EXCLUDED.submitted_by,
         created_at = EXCLUDED.created_at`;
 
-  await sql.query(
-    `INSERT INTO opportunities (
+  return {
+    query: `INSERT INTO opportunities (
       id, category, title_en, title_ur, organization_en, organization_ur,
       province, city_or_scope_en, city_or_scope_ur, education_level, deadline,
       stipend_or_scope_en, stipend_or_scope_ur, eligibility_en, eligibility_ur,
@@ -258,7 +262,7 @@ export async function pgUpsertOpportunity(
       $20, $21, $22, $23, $24,
       $25, $26
     ) ${onConflict}`,
-    [
+    params: [
       item.id,
       item.category,
       item.titleEn,
@@ -286,7 +290,16 @@ export async function pgUpsertOpportunity(
       item.submittedBy ?? null,
       item.createdAt,
     ],
-  );
+  };
+}
+
+export async function pgUpsertOpportunity(
+  sql: NeonSql,
+  item: Opportunity,
+  preserveExisting = false,
+): Promise<void> {
+  const stmt = buildUpsertOpportunityQuery(item, preserveExisting);
+  await sql.query(stmt.query, stmt.params);
 }
 
 export async function pgUpsertGuide(
@@ -419,12 +432,11 @@ export async function pgInsertContactMessage(
   );
 }
 
-export async function pgUpsertMonitoredSource(
-  sql: NeonSql,
+export function buildUpsertMonitoredSourceQuery(
   source: MonitoredSource,
   sortOrder = 0,
   preserveExisting = false,
-): Promise<void> {
+): SqlStatement {
   const onConflict = preserveExisting
     ? 'ON CONFLICT (id) DO NOTHING'
     : `ON CONFLICT (id) DO UPDATE SET
@@ -445,8 +457,8 @@ export async function pgUpsertMonitoredSource(
         items_detected = EXCLUDED.items_detected,
         is_demo = EXCLUDED.is_demo`;
 
-  await sql.query(
-    `INSERT INTO monitored_sources (
+  return {
+    query: `INSERT INTO monitored_sources (
       id, name_en, name_ur, institution_code, source_type, url,
       category_default, province_default, trusted, enabled,
       check_interval_minutes, last_checked_at, last_success_at,
@@ -457,7 +469,7 @@ export async function pgUpsertMonitoredSource(
       $11, $12, $13,
       $14, $15, $16, $17, $18
     ) ${onConflict}`,
-    [
+    params: [
       source.id,
       source.nameEn,
       source.nameUr,
@@ -477,14 +489,23 @@ export async function pgUpsertMonitoredSource(
       Boolean(source.isDemo),
       sortOrder,
     ],
-  );
+  };
 }
 
-export async function pgUpsertNationalUpdate(
+export async function pgUpsertMonitoredSource(
   sql: NeonSql,
-  update: NationalUpdate,
+  source: MonitoredSource,
+  sortOrder = 0,
   preserveExisting = false,
 ): Promise<void> {
+  const stmt = buildUpsertMonitoredSourceQuery(source, sortOrder, preserveExisting);
+  await sql.query(stmt.query, stmt.params);
+}
+
+export function buildUpsertNationalUpdateQuery(
+  update: NationalUpdate,
+  preserveExisting = false,
+): SqlStatement {
   const onConflict = preserveExisting
     ? 'ON CONFLICT (id) DO NOTHING'
     : `ON CONFLICT (id) DO UPDATE SET
@@ -518,8 +539,8 @@ export async function pgUpsertNationalUpdate(
         trusted_source = EXCLUDED.trusted_source,
         is_demo = EXCLUDED.is_demo`;
 
-  await sql.query(
-    `INSERT INTO national_updates (
+  return {
+    query: `INSERT INTO national_updates (
       id, source_id, source_name_en, source_name_ur, source_url,
       canonical_key, content_hash, category, province, city,
       title_en, title_ur, summary_en, summary_ur, summary_roman_urdu,
@@ -536,7 +557,7 @@ export async function pgUpsertNationalUpdate(
       $23, $24, $25,
       $26, $27, $28::jsonb, $29, $30
     ) ${onConflict}`,
-    [
+    params: [
       update.id,
       update.sourceId,
       update.sourceNameEn,
@@ -568,7 +589,16 @@ export async function pgUpsertNationalUpdate(
       Boolean(update.trustedSource),
       Boolean(update.isDemo),
     ],
-  );
+  };
+}
+
+export async function pgUpsertNationalUpdate(
+  sql: NeonSql,
+  update: NationalUpdate,
+  preserveExisting = false,
+): Promise<void> {
+  const stmt = buildUpsertNationalUpdateQuery(update, preserveExisting);
+  await sql.query(stmt.query, stmt.params);
 }
 
 export async function pgUpsertNotificationSubscription(
@@ -599,23 +629,27 @@ export async function pgUpsertNotificationSubscription(
   );
 }
 
+export function buildInsertAuditLogQuery(log: AuditLogEntry): SqlStatement {
+  return {
+    query: `INSERT INTO sync_audit_logs (id, timestamp, actor, action, target_id, detail)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (id) DO NOTHING`,
+    params: [log.id, log.timestamp, log.actor, log.action, log.targetId ?? null, log.detail],
+  };
+}
+
 export async function pgInsertAuditLog(
   sql: NeonSql,
   log: AuditLogEntry,
 ): Promise<void> {
-  await sql.query(
-    `INSERT INTO sync_audit_logs (id, timestamp, actor, action, target_id, detail)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     ON CONFLICT (id) DO NOTHING`,
-    [log.id, log.timestamp, log.actor, log.action, log.targetId ?? null, log.detail],
-  );
+  const stmt = buildInsertAuditLogQuery(log);
+  await sql.query(stmt.query, stmt.params);
 }
 
-export async function pgSaveSyncEngineState(
-  sql: NeonSql,
+export function buildSaveSyncEngineStateQuery(
   state: SyncEngineState,
   preserveExisting = false,
-): Promise<void> {
+): SqlStatement {
   const onConflict = preserveExisting
     ? 'ON CONFLICT (id) DO NOTHING'
     : `ON CONFLICT (id) DO UPDATE SET
@@ -632,8 +666,8 @@ export async function pgSaveSyncEngineState(
         duplicates_skipped_count = EXCLUDED.duplicates_skipped_count,
         last_run_summary = EXCLUDED.last_run_summary`;
 
-  await sql.query(
-    `INSERT INTO sync_engine_state (
+  return {
+    query: `INSERT INTO sync_engine_state (
       id, scheduler_enabled, interval_minutes, is_syncing,
       last_sync_started_at, last_successful_sync_at, last_scheduled_sync_at,
       next_scheduled_sync_at, total_sync_runs, new_announcements_detected,
@@ -644,7 +678,7 @@ export async function pgSaveSyncEngineState(
       $7, $8, $9,
       $10, $11, $12
     ) ${onConflict}`,
-    [
+    params: [
       Boolean(state.schedulerEnabled),
       Number(state.intervalMinutes || 60),
       Boolean(state.isSyncing),
@@ -658,7 +692,16 @@ export async function pgSaveSyncEngineState(
       Number(state.duplicatesSkippedCount || 0),
       state.lastRunSummary ?? null,
     ],
-  );
+  };
+}
+
+export async function pgSaveSyncEngineState(
+  sql: NeonSql,
+  state: SyncEngineState,
+  preserveExisting = false,
+): Promise<void> {
+  const stmt = buildSaveSyncEngineStateQuery(state, preserveExisting);
+  await sql.query(stmt.query, stmt.params);
 }
 
 export async function pgInsertAdminCredentialIfEmpty(
@@ -703,15 +746,30 @@ export async function ensurePgSchemaAndSeed(
   sql: NeonSql,
   options: EnsurePgOptions = {},
 ): Promise<void> {
-  for (const stmt of DDL_STATEMENTS) {
-    await sql.query(stmt);
+  // Fast-path check on already-initialized databases: 1 HTTP round-trip instead of 26+
+  try {
+    const applied = await sql.query(
+      `SELECT version FROM schema_migrations WHERE version IN ('001_initial_schema', '002_initial_seed')`,
+    );
+    const versions = new Set(applied.map((r) => String(r.version)));
+    if (
+      versions.has('001_initial_schema') &&
+      (options.skipDefaultSeed || versions.has('002_initial_seed'))
+    ) {
+      return;
+    }
+  } catch {
+    // schema_migrations does not exist yet — run initial DDL below
   }
 
-  await sql.query(
-    `INSERT INTO schema_migrations (version, name)
-     VALUES ('001_initial_schema', 'Create core RAASTA Pakistan and National Update Engine tables')
-     ON CONFLICT (version) DO NOTHING`,
-  );
+  await sql.transaction([
+    ...DDL_STATEMENTS.map((stmt) => sql.query(stmt)),
+    sql.query(
+      `INSERT INTO schema_migrations (version, name)
+       VALUES ('001_initial_schema', 'Create core RAASTA Pakistan and National Update Engine tables')
+       ON CONFLICT (version) DO NOTHING`,
+    ),
+  ]);
 
   if (options.skipDefaultSeed) {
     return;

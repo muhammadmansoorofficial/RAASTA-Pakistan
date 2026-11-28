@@ -44,7 +44,9 @@ export interface SweepResult {
 }
 
 export function sweepExpiredItems(
-  db: DatabaseSchema,
+  db: Pick<DatabaseSchema, 'nationalUpdates' | 'opportunities'> & {
+    syncAuditLogs?: AuditLogEntry[];
+  },
   actor: AuditLogEntry['actor'] = 'scheduler',
 ): SweepResult {
   let expiredCount = 0;
@@ -65,14 +67,19 @@ export function sweepExpiredItems(
       item.lastVerifiedDate = today;
       expiredCount += 1;
       expiredUpdates.push(item);
-      logs.push(
-        appendAuditLog(db, {
-          actor,
-          action: 'marked_expired',
-          targetId: item.id,
-          detail: `Marked update "${item.titleEn}" expired (deadline ${item.deadline} passed).`,
-        }),
-      );
+      const entry = buildAuditLog({
+        actor,
+        action: 'marked_expired',
+        targetId: item.id,
+        detail: `Marked update "${item.titleEn}" expired (deadline ${item.deadline} passed).`,
+      });
+      if (db.syncAuditLogs) {
+        db.syncAuditLogs.unshift(entry);
+        if (db.syncAuditLogs.length > 200) {
+          db.syncAuditLogs = db.syncAuditLogs.slice(0, 200);
+        }
+      }
+      logs.push(entry);
     }
   }
 
@@ -322,8 +329,10 @@ export async function runSyncCycle(
   const startIso = new Date(startedAtMs).toISOString();
   const timeBudgetMs = process.env.VERCEL ? 7200 : 30000;
 
+  let activeDb: DatabaseSchema | null = null;
   try {
     const db = await readDb();
+    activeDb = db;
     db.syncEngineState.isSyncing = true;
     db.syncEngineState.lastSyncStartedAt = startIso;
     await saveSyncEngineState(db.syncEngineState);
@@ -446,14 +455,13 @@ export async function runSyncCycle(
     return { ok: true, summary, state: db.syncEngineState };
   } finally {
     syncLock = false;
-    try {
-      const latest = await readDb();
-      if (latest.syncEngineState.isSyncing) {
-        latest.syncEngineState.isSyncing = false;
-        await saveSyncEngineState(latest.syncEngineState);
+    if (activeDb?.syncEngineState.isSyncing) {
+      try {
+        activeDb.syncEngineState.isSyncing = false;
+        await saveSyncEngineState(activeDb.syncEngineState);
+      } catch {
+        // Ignore cleanup error
       }
-    } catch {
-      // Ignore cleanup error
     }
   }
 }
@@ -497,7 +505,9 @@ export function startSyncScheduler(): void {
   }, 60 * 1000);
 }
 
-export function computeEngineStats(db: DatabaseSchema): SyncEngineStats {
+export function computeEngineStats(
+  db: Pick<DatabaseSchema, 'monitoredSources' | 'nationalUpdates' | 'syncEngineState'>,
+): SyncEngineStats {
   const totalSources = db.monitoredSources.length;
   const workingSources = db.monitoredSources.filter((s) => s.lastStatus === 'ok').length;
   const errorSources = db.monitoredSources.filter((s) => s.lastStatus === 'error').length;

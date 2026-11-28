@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { neon } from '@neondatabase/serverless';
+import { neon, neonConfig } from '@neondatabase/serverless';
 import type {
   AuditLogEntry,
   ContactMessage,
@@ -15,6 +15,11 @@ import type {
   SyncEngineState,
 } from '../src/types.ts';
 import {
+  buildInsertAuditLogQuery,
+  buildSaveSyncEngineStateQuery,
+  buildUpsertMonitoredSourceQuery,
+  buildUpsertNationalUpdateQuery,
+  buildUpsertOpportunityQuery,
   ensurePgSchemaAndSeed,
   pgInsertAdminCredentialIfEmpty,
   pgInsertAuditLog,
@@ -37,14 +42,117 @@ export { SEED_DATA };
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'raasta-db.json');
 
+const MAX_CONCURRENT_NEON_FETCHES = 6;
+const NEON_FETCH_TIMEOUT_MS = 12_000;
+const NEON_MAX_RETRIES = 3;
+const RETRYABLE_HTTP_STATUS = new Set([429, 502, 503, 504]);
+
+let activeNeonFetches = 0;
+const neonFetchQueue: Array<() => void> = [];
+
+function acquireNeonSlot(): Promise<void> {
+  if (activeNeonFetches < MAX_CONCURRENT_NEON_FETCHES) {
+    activeNeonFetches += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    neonFetchQueue.push(() => {
+      activeNeonFetches += 1;
+      resolve();
+    });
+  });
+}
+
+function releaseNeonSlot(): void {
+  activeNeonFetches = Math.max(0, activeNeonFetches - 1);
+  const next = neonFetchQueue.shift();
+  if (next) next();
+}
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return true;
+  if (err.name === 'AbortError') return false;
+  const msg = `${err.message} ${String((err as { cause?: unknown }).cause ?? '')}`.toLowerCase();
+  return (
+    err.name === 'TimeoutError' ||
+    msg.includes('fetch failed') ||
+    msg.includes('econnreset') ||
+    msg.includes('econnrefused') ||
+    msg.includes('etimedout') ||
+    msg.includes('socket') ||
+    msg.includes('network') ||
+    msg.includes('und_err') ||
+    msg.includes('timeout')
+  );
+}
+
+async function resilientNeonFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= NEON_MAX_RETRIES; attempt += 1) {
+    if (init?.signal?.aborted) {
+      throw init.signal.reason ?? new DOMException('Aborted', 'AbortError');
+    }
+
+    await acquireNeonSlot();
+    try {
+      const timeoutSignal = AbortSignal.timeout(NEON_FETCH_TIMEOUT_MS);
+      const signal =
+        init?.signal && typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([init.signal, timeoutSignal])
+          : init?.signal ?? timeoutSignal;
+
+      const res = await fetch(input, { ...init, signal });
+      if (RETRYABLE_HTTP_STATUS.has(res.status) && attempt < NEON_MAX_RETRIES) {
+        void res.body?.cancel();
+        lastError = new Error(`Transient HTTP ${res.status} from Neon endpoint`);
+      } else {
+        return res;
+      }
+    } catch (err) {
+      if (init?.signal?.aborted || (!isRetryableNetworkError(err) && attempt >= 1)) {
+        throw err;
+      }
+      lastError = err;
+    } finally {
+      releaseNeonSlot();
+    }
+
+    if (attempt < NEON_MAX_RETRIES) {
+      const backoffMs = 120 * Math.pow(2, attempt) + Math.floor(Math.random() * 80);
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Unable to connect to Neon database after retries.');
+}
+
+neonConfig.fetchFunction = resilientNeonFetch;
+
 let cachedSql: NeonSql | null = null;
 let cachedDatabaseUrl: string | null = null;
 let pgReadyPromise: Promise<void> | null = null;
 let localWriteLock: Promise<void> = Promise.resolve();
 let localFallbackSecret: string | null = null;
 
+function getDatabaseUrl(): string {
+  const raw = process.env.DATABASE_URL?.trim() ?? '';
+  if (
+    (raw.startsWith('"') && raw.endsWith('"')) ||
+    (raw.startsWith("'") && raw.endsWith("'"))
+  ) {
+    return raw.slice(1, -1).trim();
+  }
+  return raw;
+}
+
 export function getDbMode(): 'neon_postgres' | 'local_json' {
-  const url = process.env.DATABASE_URL?.trim();
+  const url = getDatabaseUrl();
   if (url) return 'neon_postgres';
   if (process.env.VERCEL) {
     throw new Error(
@@ -55,7 +163,7 @@ export function getDbMode(): 'neon_postgres' | 'local_json' {
 }
 
 function getSql(): NeonSql {
-  const url = process.env.DATABASE_URL?.trim();
+  const url = getDatabaseUrl();
   if (!url) {
     throw new Error('DATABASE_URL environment variable is not configured.');
   }
@@ -334,18 +442,21 @@ export async function readDb(): Promise<DatabaseSchema> {
     subRows,
     logRows,
     stateRows,
-  ] = await Promise.all([
-    sql.query('SELECT * FROM opportunities ORDER BY created_at DESC'),
-    sql.query('SELECT * FROM document_guides ORDER BY sort_order ASC, id ASC'),
-    sql.query('SELECT * FROM problem_reports ORDER BY created_at DESC'),
-    sql.query('SELECT * FROM contact_messages ORDER BY created_at DESC'),
-    sql.query(`SELECT salt, hash, created_at FROM admin_credentials WHERE id = 'primary' LIMIT 1`),
-    sql.query('SELECT * FROM monitored_sources ORDER BY sort_order ASC, id ASC'),
-    sql.query('SELECT * FROM national_updates ORDER BY discovered_at DESC'),
-    sql.query('SELECT * FROM notification_subscriptions ORDER BY updated_at DESC LIMIT 500'),
-    sql.query('SELECT * FROM sync_audit_logs ORDER BY timestamp DESC LIMIT 200'),
-    sql.query(`SELECT * FROM sync_engine_state WHERE id = 'default' LIMIT 1`),
-  ]);
+  ] = await sql.transaction(
+    [
+      sql.query('SELECT * FROM opportunities ORDER BY created_at DESC'),
+      sql.query('SELECT * FROM document_guides ORDER BY sort_order ASC, id ASC'),
+      sql.query('SELECT * FROM problem_reports ORDER BY created_at DESC'),
+      sql.query('SELECT * FROM contact_messages ORDER BY created_at DESC'),
+      sql.query(`SELECT salt, hash, created_at FROM admin_credentials WHERE id = 'primary' LIMIT 1`),
+      sql.query('SELECT * FROM monitored_sources ORDER BY sort_order ASC, id ASC'),
+      sql.query('SELECT * FROM national_updates ORDER BY discovered_at DESC'),
+      sql.query('SELECT * FROM notification_subscriptions ORDER BY updated_at DESC LIMIT 500'),
+      sql.query('SELECT * FROM sync_audit_logs ORDER BY timestamp DESC LIMIT 200'),
+      sql.query(`SELECT * FROM sync_engine_state WHERE id = 'default' LIMIT 1`),
+    ],
+    { readOnly: true },
+  );
 
   const adminCredential: AdminCredential | null = credRows[0]
     ? {
@@ -388,6 +499,299 @@ export async function readDb(): Promise<DatabaseSchema> {
     })),
     syncEngineState: mapSyncStateRow(stateRows[0]),
   };
+}
+
+export async function getHealthCounts(): Promise<{
+  opportunities: number;
+  guides: number;
+  problems: number;
+}> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    const db = readLocalDb();
+    return {
+      opportunities: db.opportunities.filter((o) => o.status === 'active').length,
+      guides: db.guides.length,
+      problems: db.problems.length,
+    };
+  }
+  const rows = await getSql().query(
+    `SELECT
+       (SELECT COUNT(*)::int FROM opportunities WHERE status = 'active') AS opportunities,
+       (SELECT COUNT(*)::int FROM document_guides) AS guides,
+       (SELECT COUNT(*)::int FROM problem_reports) AS problems`,
+  );
+  return {
+    opportunities: Number(rows[0]?.opportunities ?? 0),
+    guides: Number(rows[0]?.guides ?? 0),
+    problems: Number(rows[0]?.problems ?? 0),
+  };
+}
+
+export async function getPublicOpportunities(): Promise<Opportunity[]> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().opportunities.filter(
+      (o) => o.status === 'active' || o.status === 'expired',
+    );
+  }
+  const rows = await getSql().query(
+    `SELECT * FROM opportunities WHERE status IN ('active', 'expired') ORDER BY created_at DESC`,
+  );
+  return rows.map(mapOpportunityRow);
+}
+
+export async function getDocumentGuides(): Promise<DocumentGuide[]> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().guides;
+  }
+  const rows = await getSql().query(
+    `SELECT * FROM document_guides ORDER BY sort_order ASC, id ASC`,
+  );
+  return rows.map(mapGuideRow);
+}
+
+export async function getPublicProblems(): Promise<PublicProblemSummary[]> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().problems.map(toPublicProblem);
+  }
+  const rows = await getSql().query(
+    `SELECT id, reference_code, category, province, district, area,
+            title, description, status, admin_note, is_demo, created_at, updated_at
+     FROM problem_reports
+     ORDER BY created_at DESC`,
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    referenceCode: String(r.reference_code),
+    category: r.category,
+    province: r.province,
+    district: String(r.district),
+    area: String(r.area),
+    title: String(r.title),
+    description: String(r.description),
+    status: r.status,
+    adminNote: r.admin_note ?? undefined,
+    isDemo: Boolean(r.is_demo),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+
+export async function getProblemCount(): Promise<number> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().problems.length;
+  }
+  const rows = await getSql().query(`SELECT COUNT(*)::int AS count FROM problem_reports`);
+  return Number(rows[0]?.count ?? 0);
+}
+
+export async function getPublishedAlertsSnapshot(): Promise<NationalUpdate[]> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().nationalUpdates.filter(
+      (u) => u.status === 'auto_published' || u.status === 'approved',
+    );
+  }
+  const rows = await getSql().query(
+    `SELECT * FROM national_updates
+     WHERE status IN ('auto_published', 'approved')
+     ORDER BY discovered_at DESC`,
+  );
+  return rows.map(mapUpdateRow);
+}
+
+export async function getNotificationSubscriptionById(
+  id: string,
+): Promise<NotificationSubscription | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().notificationSubscriptions.find((s) => s.id === id) ?? null;
+  }
+  const rows = await getSql().query(
+    `SELECT * FROM notification_subscriptions WHERE id = $1 LIMIT 1`,
+    [id],
+  );
+  if (!rows[0]) return null;
+  const r = rows[0];
+  return {
+    id: String(r.id),
+    province: r.province,
+    categories: asStrArray(r.categories) as NotificationSubscription['categories'],
+    topics: asStrArray(r.topics) as NotificationSubscription['topics'],
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export async function getUpdatesFeedContext(): Promise<{
+  nationalUpdates: NationalUpdate[];
+  activeOpportunities: Opportunity[];
+  enabledSourcesCount: number;
+  syncEngineState: SyncEngineState;
+}> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    const db = readLocalDb();
+    return {
+      nationalUpdates: db.nationalUpdates,
+      activeOpportunities: db.opportunities.filter(
+        (o) => o.status === 'active' || o.status === 'pending',
+      ),
+      enabledSourcesCount: db.monitoredSources.filter((s) => s.enabled).length,
+      syncEngineState: db.syncEngineState,
+    };
+  }
+  const sql = getSql();
+  const [updateRows, oppRows, sourceCountRows, stateRows] = await sql.transaction(
+    [
+      sql.query('SELECT * FROM national_updates ORDER BY discovered_at DESC'),
+      sql.query(`SELECT * FROM opportunities WHERE status IN ('active', 'pending')`),
+      sql.query(`SELECT COUNT(*)::int AS count FROM monitored_sources WHERE enabled = TRUE`),
+      sql.query(`SELECT * FROM sync_engine_state WHERE id = 'default' LIMIT 1`),
+    ],
+    { readOnly: true },
+  );
+  return {
+    nationalUpdates: updateRows.map(mapUpdateRow),
+    activeOpportunities: oppRows.map(mapOpportunityRow),
+    enabledSourcesCount: Number(sourceCountRows[0]?.count ?? 0),
+    syncEngineState: mapSyncStateRow(stateRows[0]),
+  };
+}
+
+export async function getAdminOverviewData(): Promise<{
+  opportunities: Opportunity[];
+  guides: DocumentGuide[];
+  problems: ProblemReport[];
+  contactMessages: ContactMessage[];
+}> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    const db = readLocalDb();
+    return {
+      opportunities: db.opportunities,
+      guides: db.guides,
+      problems: db.problems,
+      contactMessages: db.contactMessages,
+    };
+  }
+  const sql = getSql();
+  const [oppRows, guideRows, problemRows, msgRows] = await sql.transaction(
+    [
+      sql.query('SELECT * FROM opportunities ORDER BY created_at DESC'),
+      sql.query('SELECT * FROM document_guides ORDER BY sort_order ASC, id ASC'),
+      sql.query('SELECT * FROM problem_reports ORDER BY created_at DESC'),
+      sql.query('SELECT * FROM contact_messages ORDER BY created_at DESC'),
+    ],
+    { readOnly: true },
+  );
+  return {
+    opportunities: oppRows.map(mapOpportunityRow),
+    guides: guideRows.map(mapGuideRow),
+    problems: problemRows.map(mapProblemRow),
+    contactMessages: msgRows.map((r) => ({
+      id: String(r.id),
+      name: String(r.name),
+      contact: String(r.contact),
+      topic: String(r.topic),
+      message: String(r.message),
+      createdAt: String(r.created_at),
+    })),
+  };
+}
+
+export async function getEngineOverviewData(): Promise<{
+  monitoredSources: MonitoredSource[];
+  nationalUpdates: NationalUpdate[];
+  syncAuditLogs: AuditLogEntry[];
+  syncEngineState: SyncEngineState;
+  subscriptionCount: number;
+}> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    const db = readLocalDb();
+    return {
+      monitoredSources: db.monitoredSources,
+      nationalUpdates: db.nationalUpdates,
+      syncAuditLogs: db.syncAuditLogs,
+      syncEngineState: db.syncEngineState,
+      subscriptionCount: db.notificationSubscriptions.length,
+    };
+  }
+  const sql = getSql();
+  const [sourceRows, updateRows, logRows, stateRows, subCountRows] = await sql.transaction(
+    [
+      sql.query('SELECT * FROM monitored_sources ORDER BY sort_order ASC, id ASC'),
+      sql.query('SELECT * FROM national_updates ORDER BY discovered_at DESC'),
+      sql.query('SELECT * FROM sync_audit_logs ORDER BY timestamp DESC LIMIT 60'),
+      sql.query(`SELECT * FROM sync_engine_state WHERE id = 'default' LIMIT 1`),
+      sql.query('SELECT COUNT(*)::int AS count FROM notification_subscriptions'),
+    ],
+    { readOnly: true },
+  );
+  return {
+    monitoredSources: sourceRows.map(mapSourceRow),
+    nationalUpdates: updateRows.map(mapUpdateRow),
+    syncAuditLogs: logRows.map((r) => ({
+      id: String(r.id),
+      timestamp: String(r.timestamp),
+      actor: r.actor,
+      action: r.action,
+      targetId: r.target_id ?? undefined,
+      detail: String(r.detail),
+    })),
+    syncEngineState: mapSyncStateRow(stateRows[0]),
+    subscriptionCount: Number(subCountRows[0]?.count ?? 0),
+  };
+}
+
+export async function getOpportunityById(id: string): Promise<Opportunity | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().opportunities.find((o) => o.id === id) ?? null;
+  }
+  const rows = await getSql().query(`SELECT * FROM opportunities WHERE id = $1 LIMIT 1`, [id]);
+  return rows[0] ? mapOpportunityRow(rows[0]) : null;
+}
+
+export async function getGuideById(id: string): Promise<DocumentGuide | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().guides.find((g) => g.id === id) ?? null;
+  }
+  const rows = await getSql().query(`SELECT * FROM document_guides WHERE id = $1 LIMIT 1`, [id]);
+  return rows[0] ? mapGuideRow(rows[0]) : null;
+}
+
+export async function getProblemById(id: string): Promise<ProblemReport | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().problems.find((p) => p.id === id) ?? null;
+  }
+  const rows = await getSql().query(`SELECT * FROM problem_reports WHERE id = $1 LIMIT 1`, [id]);
+  return rows[0] ? mapProblemRow(rows[0]) : null;
+}
+
+export async function getMonitoredSourceById(id: string): Promise<MonitoredSource | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().monitoredSources.find((s) => s.id === id) ?? null;
+  }
+  const rows = await getSql().query(`SELECT * FROM monitored_sources WHERE id = $1 LIMIT 1`, [id]);
+  return rows[0] ? mapSourceRow(rows[0]) : null;
+}
+
+export async function getNationalUpdateById(id: string): Promise<NationalUpdate | null> {
+  await initDb();
+  if (getDbMode() === 'local_json') {
+    return readLocalDb().nationalUpdates.find((u) => u.id === id) ?? null;
+  }
+  const rows = await getSql().query(`SELECT * FROM national_updates WHERE id = $1 LIMIT 1`, [id]);
+  return rows[0] ? mapUpdateRow(rows[0]) : null;
 }
 
 export async function getOrCreateSessionSecret(): Promise<string> {
@@ -721,28 +1125,18 @@ export async function persistSyncBatch(params: {
   }
 
   const sql = getSql();
-  if (params.sources) {
-    for (const src of params.sources) {
-      await pgUpsertMonitoredSource(sql, src, 0, false);
-    }
-  }
-  if (params.updates) {
-    for (const upd of params.updates) {
-      await pgUpsertNationalUpdate(sql, upd, false);
-    }
-  }
-  if (params.expiredOpportunities) {
-    for (const opp of params.expiredOpportunities) {
-      await pgUpsertOpportunity(sql, opp, false);
-    }
-  }
-  if (params.logs) {
-    for (const log of params.logs) {
-      await pgInsertAuditLog(sql, log);
-    }
-  }
-  if (params.state) {
-    await pgSaveSyncEngineState(sql, params.state, false);
+  const statements = [
+    ...(params.sources ?? []).map((src) => buildUpsertMonitoredSourceQuery(src, 0, false)),
+    ...(params.updates ?? []).map((upd) => buildUpsertNationalUpdateQuery(upd, false)),
+    ...(params.expiredOpportunities ?? []).map((opp) => buildUpsertOpportunityQuery(opp, false)),
+    ...(params.logs ?? []).map((log) => buildInsertAuditLogQuery(log)),
+    ...(params.state ? [buildSaveSyncEngineStateQuery(params.state, false)] : []),
+  ];
+
+  const CHUNK_SIZE = 40;
+  for (let i = 0; i < statements.length; i += CHUNK_SIZE) {
+    const chunk = statements.slice(i, i + CHUNK_SIZE);
+    await sql.transaction(chunk.map((stmt) => sql.query(stmt.query, stmt.params)));
   }
 }
 
