@@ -123,7 +123,7 @@ export const ReportProblemPage: React.FC<ReportProblemPageProps> = ({
 
   return (
     <div className="space-y-8">
-      <div className="space-y-1">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{t.report.title}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{t.report.subtitle}</p>
       </div>
@@ -132,7 +132,7 @@ export const ReportProblemPage: React.FC<ReportProblemPageProps> = ({
         {/* Submit Problem Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          className="lg:col-span-5 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 space-y-4"
         >
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t.report.formTitle}</h2>
 
@@ -290,20 +290,20 @@ export const ReportProblemPage: React.FC<ReportProblemPageProps> = ({
               value={trackerSearch}
               onChange={(e) => setTrackerSearch(e.target.value)}
               placeholder={t.report.searchRefPlaceholder}
-              className="w-full ps-10 pe-3 py-2.5 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
+              className="w-full ps-10 pe-3 py-2.5 text-sm bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm border border-emerald-900/15 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
             />
           </div>
 
           {loading ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-sm text-slate-600 dark:text-slate-400">
+            <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 text-sm text-slate-600 dark:text-slate-400">
               {t.common.loading}
             </div>
           ) : filteredProblems.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-sm text-slate-600 dark:text-slate-400">
+            <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 text-center text-sm text-slate-600 dark:text-slate-400">
               {t.common.emptyTitle}
             </div>
           ) : (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl divide-y divide-emerald-900/10 dark:divide-slate-800">
               {filteredProblems.map((p) => (
                 <div key={p.id} className="p-5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -335,7 +335,7 @@ export const ReportProblemPage: React.FC<ReportProblemPageProps> = ({
                   <p className="text-sm text-slate-600 dark:text-slate-400">{p.description}</p>
 
                   {p.adminNote && (
-                    <p className="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-md px-3 py-2">
+                    <p className="text-xs text-emerald-950 dark:text-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-900/10 dark:border-emerald-800/60 rounded-lg px-3 py-2">
                       {p.adminNote}
                     </p>
                   )}

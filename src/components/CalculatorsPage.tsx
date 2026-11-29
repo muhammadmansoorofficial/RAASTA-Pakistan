@@ -122,26 +122,26 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{t.calculators.title}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{t.calculators.subtitle}</p>
       </div>
 
-      <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+      <div className="bg-amber-50/85 dark:bg-amber-950/45 backdrop-blur-sm border border-amber-200 dark:border-amber-800/70 rounded-xl px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
         {t.calculators.disclaimer}
       </div>
 
       {/* Calculator Segmented Tabs */}
-      <div className="p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl grid grid-cols-2 lg:grid-cols-4 gap-1">
+      <div className="p-1.5 bg-emerald-950/5 dark:bg-slate-800/80 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-700 rounded-xl grid grid-cols-2 lg:grid-cols-4 gap-1.5">
         {(['electricity', 'tax', 'zakat', 'merit'] as CalcTab[]).map((key) => (
           <button
             key={key}
             type="button"
             onClick={() => setTab(key)}
-            className={`py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+            className={`py-2.5 px-3 text-xs sm:text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
               tab === key
-                ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                ? 'bg-white/95 dark:bg-slate-950/90 text-emerald-800 dark:text-emerald-400 border-emerald-700/20 dark:border-emerald-700/40'
+                : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             {t.calculators.tabs[key]}
@@ -150,7 +150,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
       </div>
 
       {/* Calculator Body */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6">
         {tab === 'electricity' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-6 space-y-4">
@@ -185,7 +185,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
               </label>
             </div>
 
-            <div className="lg:col-span-6 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums">
+            <div className="lg:col-span-6 bg-emerald-50/60 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums">
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
                 <span>{language === 'ur' ? 'بجلی کے یونٹس کی قیمت' : 'Base Energy Charge'}</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{formatPkr(elecResult.energyCharge)}</span>
@@ -228,7 +228,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
               </div>
             </div>
 
-            <div className="lg:col-span-6 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums">
+            <div className="lg:col-span-6 bg-emerald-50/60 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums">
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
                 <span>{language === 'ur' ? 'سالانہ آمدنی' : 'Annual Taxable Income'}</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{formatPkr(taxResult.annual)}</span>
@@ -291,7 +291,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
               </div>
             </div>
 
-            <div className="lg:col-span-6 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums flex flex-col justify-center">
+            <div className="lg:col-span-6 bg-emerald-50/60 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums flex flex-col justify-center">
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
                 <span>{language === 'ur' ? 'کل قابلِ زکوٰۃ مالیت' : 'Net Zakatable Wealth'}</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{formatPkr(zakatResult.netWealth)}</span>
@@ -348,7 +348,7 @@ export const CalculatorsPage: React.FC<CalculatorsPageProps> = ({ language, t })
               </div>
             </div>
 
-            <div className="lg:col-span-5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums flex flex-col justify-center">
+            <div className="lg:col-span-5 bg-emerald-50/60 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-xl p-5 space-y-3 tabular-nums flex flex-col justify-center">
               <div className="flex justify-between text-sm text-slate-600 dark:text-slate-300">
                 <span>Matric (10% weight)</span>
                 <span className="font-semibold text-slate-900 dark:text-white">{meritResult.mPct.toFixed(2)}%</span>

@@ -59,6 +59,7 @@ import {
   syncSingleSource,
 } from './syncEngine.ts';
 import { isDeadlineExpired } from './updateProcessor.ts';
+import { getAggregatedCoursesSnapshot } from './coursesAggregator.ts';
 import type {
   DocumentGuide,
   ListingStatus,
@@ -524,6 +525,25 @@ export async function createApiApp(): Promise<Express> {
         lastSuccessfulSyncAt: ctx.syncEngineState.lastSuccessfulSyncAt,
         totalMonitoredSources: ctx.enabledSourcesCount,
       });
+    }),
+  );
+
+  // Isolated read-only Education / Free Courses aggregator endpoint
+  app.get(
+    '/api/courses',
+    asyncHandler(async (req, res) => {
+      const province = cleanStr(req.query.province, 40);
+      const mode = cleanStr(req.query.mode, 30);
+      const status = cleanStr(req.query.status, 20);
+      const search = cleanStr(req.query.search, 120);
+
+      const result = await getAggregatedCoursesSnapshot({
+        province,
+        mode,
+        status,
+        search,
+      });
+      res.json(result);
     }),
   );
 

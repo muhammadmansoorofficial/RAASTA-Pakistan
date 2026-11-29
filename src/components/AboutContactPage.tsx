@@ -59,19 +59,19 @@ export const AboutContactPage: React.FC<AboutContactPageProps> = ({ language, t 
 
   return (
     <div className="space-y-8">
-      <div className="space-y-1">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-1">
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{t.about.title}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{t.about.subtitle}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-6">
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3">
+          <section className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 space-y-3">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t.about.missionTitle}</h2>
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">{t.about.missionBody}</p>
           </section>
 
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-3">
+          <section className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 space-y-3">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t.about.standardsTitle}</h2>
             <ul className="space-y-2.5">
               {t.about.standardsItems.map((item, idx) => (
@@ -83,13 +83,13 @@ export const AboutContactPage: React.FC<AboutContactPageProps> = ({ language, t 
             </ul>
           </section>
 
-          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <section className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 space-y-4">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t.about.helplinesTitle}</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {HELPLINES.map((h) => (
                 <div
                   key={h.code}
-                  className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg p-3.5 flex items-center justify-between gap-3"
+                  className="bg-emerald-50/55 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-xl p-3.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">
@@ -109,7 +109,7 @@ export const AboutContactPage: React.FC<AboutContactPageProps> = ({ language, t 
         {/* Contact Form */}
         <form
           onSubmit={handleSubmit}
-          className="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+          className="lg:col-span-5 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-6 space-y-4"
         >
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">{t.about.contactTitle}</h2>
 

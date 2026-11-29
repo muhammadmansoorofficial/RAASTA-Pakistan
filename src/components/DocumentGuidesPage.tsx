@@ -34,7 +34,7 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
   if (loading) {
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-sm text-slate-600 dark:text-slate-400">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl p-8 text-center text-sm text-slate-600 dark:text-slate-400">
         {t.common.loading}
       </div>
     );
@@ -42,12 +42,12 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
   if (error) {
     return (
-      <div className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900 rounded-xl p-8 text-center space-y-3">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-red-200 dark:border-red-900 rounded-xl p-8 text-center space-y-3">
         <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
         <button
           type="button"
           onClick={onRetry}
-          className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 dark:bg-emerald-700 rounded-lg cursor-pointer"
+          className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg cursor-pointer"
         >
           {t.common.retry}
         </button>
@@ -57,7 +57,7 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
   if (!activeGuide) {
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl p-8 text-center">
         <p className="text-base font-bold text-slate-900 dark:text-white">{t.common.emptyTitle}</p>
       </div>
     );
@@ -69,18 +69,20 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-8 flex flex-col justify-center space-y-2">
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{t.guides.title}</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">{t.guides.subtitle}</p>
         </div>
 
         <div className="lg:col-span-4">
-          <div className="h-36 lg:h-full min-h-[140px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
+          <div className="h-36 lg:h-full min-h-[140px] rounded-xl overflow-hidden border border-emerald-900/10 dark:border-slate-800 bg-emerald-950/10 dark:bg-slate-800">
             {!imgFailed ? (
               <img
                 src="/src/assets/images/guide_citizen_documents_1795725312248.jpg"
                 alt="Organized citizen application folder and document checklist on a desk"
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="w-full h-full object-cover"
@@ -96,8 +98,8 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
 
       {/* Guide Selector + Detail Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800 overflow-hidden max-h-72 lg:max-h-none overflow-y-auto">
-          <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/70 text-xs font-semibold text-slate-600 dark:text-slate-300 sticky top-0">
+        <div className="lg:col-span-4 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl divide-y divide-emerald-900/10 dark:divide-slate-800 overflow-hidden max-h-72 lg:max-h-none overflow-y-auto">
+          <div className="px-4 py-3 bg-emerald-950/5 dark:bg-slate-800/80 text-xs font-semibold text-emerald-900 dark:text-slate-200 sticky top-0 backdrop-blur-sm">
             {t.guides.selectGuide}
           </div>
           {guides.map((guide) => {
@@ -108,7 +110,9 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
                 type="button"
                 onClick={() => setSelectedId(guide.id)}
                 className={`w-full text-start p-4 transition-colors cursor-pointer ${
-                  isSelected ? 'bg-emerald-50 dark:bg-emerald-950/60' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                  isSelected
+                    ? 'bg-emerald-700/10 dark:bg-emerald-500/15'
+                    : 'hover:bg-emerald-50/60 dark:hover:bg-slate-800/60'
                 }`}
               >
                 <p className={`text-sm font-bold ${isSelected ? 'text-emerald-900 dark:text-emerald-300' : 'text-slate-900 dark:text-slate-100'}`}>
@@ -122,8 +126,8 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
           })}
         </div>
 
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="lg:col-span-8 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl p-4 sm:p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-emerald-900/10 dark:border-slate-800">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                 <span>{language === 'ur' ? activeGuide.authorityUr : activeGuide.authorityEn}</span>
@@ -173,8 +177,8 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
                     onClick={() => toggleDoc(activeGuide.id, idx)}
                     className={`w-full text-start p-3 rounded-lg border flex items-start gap-3 transition-colors cursor-pointer ${
                       checked
-                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-200'
-                        : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-emerald-400/60 dark:border-emerald-700 text-emerald-950 dark:text-emerald-200'
+                        : 'bg-white/70 dark:bg-slate-800/70 border-emerald-900/10 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-emerald-50/50 dark:hover:bg-slate-800'
                     }`}
                   >
                     {checked ? (
@@ -198,9 +202,9 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
               {stepsList.map((step, idx) => (
                 <li
                   key={idx}
-                  className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-lg p-3.5"
+                  className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300 bg-white/70 dark:bg-slate-800/70 border border-emerald-900/10 dark:border-slate-700 rounded-lg p-3.5"
                 >
-                  <span className="w-6 h-6 rounded-md bg-slate-900 dark:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
+                  <span className="w-6 h-6 rounded-md bg-emerald-700 text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
                     {idx + 1}
                   </span>
                   <span className="leading-relaxed">{step}</span>
@@ -210,7 +214,7 @@ export const DocumentGuidesPage: React.FC<DocumentGuidesPageProps> = ({
           </div>
 
           {/* Fee Note */}
-          <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg p-4 space-y-1">
+          <div className="bg-amber-50/85 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg p-4 space-y-1">
             <p className="text-xs font-bold text-amber-900 dark:text-amber-300">{t.guides.feeNoteLabel}</p>
             <p className="text-sm text-amber-900 dark:text-amber-200">
               {language === 'ur' ? activeGuide.feeNoteUr : activeGuide.feeNoteEn}

@@ -13,6 +13,7 @@ import {
   Newspaper,
   Radio,
   Search,
+  ShieldCheck,
   TriangleAlert,
 } from 'lucide-react';
 import type {
@@ -238,7 +239,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   ) => {
     if (items.length === 0) {
       return (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-sm text-slate-600 dark:text-slate-400">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl p-6 text-center text-sm text-slate-600 dark:text-slate-400">
           {t.home.noLiveSectionData}
         </div>
       );
@@ -249,10 +250,10 @@ export const HomePage: React.FC<HomePageProps> = ({
         {items.map((item) => (
           <article
             key={item.id}
-            className={`bg-white dark:bg-slate-900 border rounded-xl p-5 flex flex-col justify-between gap-3 ${
+            className={`bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border rounded-xl p-5 flex flex-col justify-between gap-3 transition-colors ${
               item.expired
-                ? 'border-red-200/80 dark:border-red-900/60'
-                : 'border-slate-200 dark:border-slate-800'
+                ? 'border-red-300/70 dark:border-red-900/60'
+                : 'border-emerald-900/10 dark:border-slate-800 hover:border-emerald-600/40 dark:hover:border-emerald-500/40'
             }`}
           >
             <div className="space-y-2">
@@ -340,12 +341,12 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Top Continuously Scrolling Latest News Ticker */}
       <section
         aria-label={t.home.tickerTitle}
-        className="bg-slate-900 dark:bg-slate-900 border border-slate-800 text-white rounded-xl overflow-hidden flex items-stretch"
+        className="bg-emerald-950/95 dark:bg-slate-900/90 backdrop-blur-sm border border-emerald-800/50 text-white rounded-xl overflow-hidden flex items-stretch"
       >
         <button
           type="button"
           onClick={() => onOpenUpdateCategory('rss_news')}
-          className="px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shrink-0 cursor-pointer"
+          className="px-3.5 py-2.5 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
         >
           <span className="w-2 h-2 rounded-full bg-white" aria-hidden="true" />
           <span className="whitespace-nowrap">{t.common.liveLabel}</span>
@@ -353,7 +354,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </button>
 
         {tickerItems.length === 0 ? (
-          <div className="px-4 py-2.5 text-xs text-slate-300 flex items-center">
+          <div className="px-4 py-2.5 text-xs text-emerald-100/85 flex items-center">
             <span>{t.home.tickerEmpty}</span>
           </div>
         ) : (
@@ -373,16 +374,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                       rel="noopener noreferrer"
                       tabIndex={copyIdx === 1 ? -1 : 0}
                       dir={language === 'ur' ? 'rtl' : 'ltr'}
-                      className="inline-flex items-center gap-2 text-xs text-slate-100 hover:text-emerald-300 whitespace-nowrap transition-colors"
+                      className="inline-flex items-center gap-2 text-xs text-emerald-50 hover:text-emerald-300 whitespace-nowrap transition-colors"
                     >
                       <span className="font-semibold text-emerald-300">
                         [{language === 'ur' ? item.sourceNameUr : item.sourceNameEn}]
                       </span>
                       <span>{language === 'ur' ? item.titleUr : item.titleEn}</span>
-                      <span className="text-slate-400 tabular-nums">
+                      <span className="text-emerald-200/70 tabular-nums">
                         ({item.originalPublishedDate})
                       </span>
-                      <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                      <ExternalLink className="w-3 h-3 text-emerald-200/70 shrink-0" />
                     </a>
                   ))}
                 </div>
@@ -392,84 +393,92 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
       </section>
 
-      {/* Hero Split Section */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-        <div className="lg:col-span-7 flex flex-col justify-center space-y-5">
-          <p className="text-xs font-medium text-emerald-800 dark:text-emerald-400">{t.home.kicker}</p>
-          <h1
-            className="font-bold tracking-tight text-slate-900 dark:text-white"
-            style={{ fontSize: 'clamp(1.85rem, 3.4vw, 2.85rem)', textWrap: 'balance' }}
-          >
-            {t.home.heroTitle}
-          </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-            {t.home.heroSubtitle}
-          </p>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              onSearchUpdates(heroSearch);
-            }}
-            className="flex flex-col sm:flex-row gap-2 pt-1 max-w-xl"
-          >
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
-              <input
-                type="text"
-                value={heroSearch}
-                onChange={(e) => setHeroSearch(e.target.value)}
-                placeholder={t.home.searchPlaceholder}
-                aria-label={t.home.searchPlaceholder}
-                className="w-full ps-10 pe-3 py-2.5 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-2 focus:outline-emerald-700"
-              />
+      {/* Grand NADRA-Style Green & White Portal Hero with Frosted Glass Search */}
+      <section className="rounded-2xl overflow-hidden border border-emerald-900/15 dark:border-emerald-800/60 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7 bg-gradient-to-br from-emerald-900 via-emerald-800 to-emerald-700 p-6 sm:p-8 lg:p-10 text-white flex flex-col justify-center space-y-5">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-emerald-100">
+              <ShieldCheck className="w-4 h-4 text-emerald-200 shrink-0" />
+              <span>{t.home.kicker}</span>
             </div>
-            <button
-              type="submit"
-              className="px-4 py-2.5 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.home.searchButton}
-            </button>
-          </form>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => onNavigate('guides')}
-              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            <h1
+              className="font-bold tracking-tight text-white leading-tight"
+              style={{ fontSize: 'clamp(1.75rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
             >
-              <span>{t.home.primaryCta}</span>
-              <ArrowIcon className="w-4 h-4" />
-            </button>
+              {t.home.heroTitle}
+            </h1>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('scholarships')}
-              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            <p className="text-sm sm:text-base text-emerald-50/95 leading-relaxed max-w-2xl">
+              {t.home.heroSubtitle}
+            </p>
+
+            {/* Light Glass Search Bar */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSearchUpdates(heroSearch);
+              }}
+              className="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-white/60 dark:border-emerald-700/50 rounded-xl p-1.5 flex flex-col sm:flex-row gap-2 max-w-2xl"
             >
-              <span>{t.home.secondaryCta}</span>
-            </button>
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-4 h-4 text-emerald-800 dark:text-emerald-400 absolute top-1/2 -translate-y-1/2 start-3.5 pointer-events-none" />
+                <input
+                  type="text"
+                  value={heroSearch}
+                  onChange={(e) => setHeroSearch(e.target.value)}
+                  placeholder={t.home.searchPlaceholder}
+                  aria-label={t.home.searchPlaceholder}
+                  className="w-full ps-10 pe-3 py-2.5 text-sm bg-transparent text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="px-5 py-2.5 text-sm font-semibold text-white bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {t.home.searchButton}
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigate('guides')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-emerald-950 bg-white hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>{t.home.primaryCta}</span>
+                <ArrowIcon className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('scholarships')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-950/35 hover:bg-emerald-950/55 backdrop-blur-sm border border-white/25 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>{t.home.secondaryCta}</span>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div className="lg:col-span-5">
-          <div className="h-64 lg:h-full min-h-[280px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 relative">
+          <div className="lg:col-span-5 min-h-[240px] lg:min-h-[320px] bg-emerald-950 relative overflow-hidden">
             {!heroImgFailed ? (
               <img
                 src="/src/assets/images/hero_pakistan_civic_1795725311710.jpg"
                 alt="Pakistani citizens and students accessing civic guidance kiosks in a modern resource center"
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full bg-gradient-to-br from-emerald-900 via-slate-900 to-slate-800 flex flex-col items-center justify-center p-6 text-center text-white">
-                <MapPin className="w-10 h-10 text-emerald-300 mb-3" />
+              <div className="w-full h-full bg-gradient-to-br from-emerald-900 via-emerald-800 to-slate-900 flex flex-col items-center justify-center p-6 text-center text-white">
+                <MapPin className="w-10 h-10 text-emerald-200 mb-3" />
                 <p className="text-base font-semibold">{t.brand}</p>
-                <p className="text-xs text-slate-300 mt-1">{t.footer.sindhFocus}</p>
+                <p className="text-xs text-emerald-100 mt-1">{t.footer.sindhFocus}</p>
               </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-4 text-white">
+            <div className="absolute inset-x-0 bottom-0 bg-slate-950/65 backdrop-blur-sm border-t border-white/15 px-5 py-3 text-white">
               <p className="text-xs font-medium text-emerald-200">
                 {language === 'ur' ? 'سندھ اور پاکستان · مستند لائیو معلومات' : 'Sindh & Pakistan · Live Verified Sources'}
               </p>
@@ -514,10 +523,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={card.page}
                 type="button"
                 onClick={() => onNavigate(card.page)}
-                className="text-start bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-700 dark:hover:border-emerald-500 rounded-xl p-5 transition-colors flex flex-col justify-between gap-4 cursor-pointer group focus-visible:outline-2 focus-visible:outline-emerald-700"
+                className="text-start bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 hover:border-emerald-600/60 dark:hover:border-emerald-500/60 rounded-xl p-5 transition-colors flex flex-col justify-between gap-4 cursor-pointer group focus-visible:outline-2 focus-visible:outline-emerald-700"
               >
                 <div className="space-y-2.5">
-                  <div className="w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-lg bg-emerald-700/10 dark:bg-emerald-500/15 border border-emerald-700/15 dark:border-emerald-500/25 text-emerald-800 dark:text-emerald-400 flex items-center justify-center">
                     <Icon className="w-5 h-5" />
                   </div>
                   <h3 className="text-base font-bold text-slate-900 dark:text-white group-hover:text-emerald-800 dark:group-hover:text-emerald-400 transition-colors">
@@ -652,7 +661,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* Document Guides & Complete Categories Hub */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left: All Citizen & Update Categories */}
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+        <div className="lg:col-span-7 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">
@@ -677,24 +686,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={cat}
                 type="button"
                 onClick={() => onOpenUpdateCategory(cat)}
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold bg-slate-50 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 hover:border-emerald-700 dark:hover:border-emerald-500 rounded-lg transition-colors text-start cursor-pointer"
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-semibold bg-white/80 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border border-emerald-900/10 dark:border-slate-700 hover:border-emerald-600 dark:hover:border-emerald-500 rounded-lg transition-colors text-start cursor-pointer"
               >
                 <span className="truncate">{t.updates.categories[cat]}</span>
-                <span className="text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                <span className="text-emerald-800 dark:text-emerald-400 tabular-nums shrink-0 font-bold">
                   {categoryCounts[cat] || 0}
                 </span>
               </button>
             ))}
           </div>
 
-          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-2">
+          <div className="pt-3 border-t border-emerald-900/10 dark:border-slate-800 flex flex-wrap gap-2">
             {(['internships', 'courses', 'guides', 'calculators', 'report'] as PageId[]).map(
               (page) => (
                 <button
                   key={page}
                   type="button"
                   onClick={() => onNavigate(page)}
-                  className="px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-700/10 dark:bg-emerald-950/60 border border-emerald-700/20 dark:border-emerald-800 hover:bg-emerald-700/15 dark:hover:bg-emerald-900/60 rounded-lg transition-colors cursor-pointer"
                 >
                   {t.nav[page]}
                 </button>
@@ -705,12 +714,14 @@ export const HomePage: React.FC<HomePageProps> = ({
 
         {/* Right: Document Guides Highlight + Student Image */}
         <div className="lg:col-span-5">
-          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-            <div className="h-44 overflow-hidden bg-slate-100 dark:bg-slate-800">
+          <div className="rounded-xl overflow-hidden border border-emerald-900/10 dark:border-slate-800 bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm">
+            <div className="h-44 overflow-hidden bg-emerald-950/10 dark:bg-slate-800">
               {!studentImgFailed ? (
                 <img
                   src="/src/assets/images/scholarships_sindh_students_1795725312407.jpg"
                   alt="University students in Sindh studying together with laptops and textbooks"
+                  loading="lazy"
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setStudentImgFailed(true)}
                   className="w-full h-full object-cover"
@@ -732,7 +743,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {t.home.viewAll}
                 </button>
               </div>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="divide-y divide-emerald-900/10 dark:divide-slate-800">
                 {topGuides.map((g) => (
                   <button
                     key={g.id}
@@ -748,7 +759,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         {language === 'ur' ? g.authorityUr : g.authorityEn}
                       </p>
                     </div>
-                    <ArrowIcon className="w-4 h-4 shrink-0 text-slate-400" />
+                    <ArrowIcon className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                   </button>
                 ))}
               </div>
@@ -758,21 +769,21 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* Sindh-First Expansion Roadmap */}
-      <section className="bg-slate-900 dark:bg-slate-900 border border-slate-800 text-white rounded-xl p-6 sm:p-8 space-y-6">
+      <section className="bg-gradient-to-br from-emerald-950 via-emerald-900 to-slate-900 border border-emerald-800/60 text-white rounded-2xl p-6 sm:p-8 space-y-6">
         <div className="max-w-2xl space-y-2">
           <h2 className="text-xl sm:text-2xl font-bold">{t.home.expansionTitle}</h2>
-          <p className="text-sm text-slate-300 leading-relaxed">{t.home.expansionSubtitle}</p>
+          <p className="text-sm text-emerald-100/85 leading-relaxed">{t.home.expansionSubtitle}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {t.home.expansionStages.map((stage) => (
             <div
               key={stage.region}
-              className="bg-slate-800/70 border border-slate-700 rounded-lg p-5 space-y-2"
+              className="bg-white/10 backdrop-blur-sm border border-white/15 rounded-xl p-5 space-y-2"
             >
-              <p className="text-xs font-medium text-emerald-300">{stage.status}</p>
+              <p className="text-xs font-semibold text-emerald-300">{stage.status}</p>
               <h3 className="text-base font-bold text-white">{stage.region}</h3>
-              <p className="text-sm text-slate-300 leading-relaxed">{stage.detail}</p>
+              <p className="text-sm text-emerald-50/85 leading-relaxed">{stage.detail}</p>
             </div>
           ))}
         </div>

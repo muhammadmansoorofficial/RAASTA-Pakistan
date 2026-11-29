@@ -280,3 +280,38 @@ export interface SyncEngineStats {
   totalSyncRuns: number;
   lastRunSummary: string | null;
 }
+
+export type CourseDeliveryMode = 'Online' | 'Physical' | 'Hybrid' | 'Not specified';
+
+export interface CourseProgramItem {
+  id: string;
+  origin: 'opportunity' | 'national_update';
+  titleEn: string;
+  titleUr: string;
+  providerEn: string;
+  providerUr: string;
+  descriptionEn: string;
+  descriptionUr: string;
+  mode: CourseDeliveryMode;
+  province: Province;
+  officialUrl: string;
+  howToApplyEn: string;
+  howToApplyUr: string;
+  deadline: string;
+  publishedDate: string;
+  status: 'active' | 'expired';
+  verifiedSource: boolean;
+}
+
+export interface OfficialLearningPlatform {
+  id: string;
+  nameEn: string;
+  nameUr: string;
+  providerEn: string;
+  providerUr: string;
+  descriptionEn: string;
+  descriptionUr: string;
+  mode: CourseDeliveryMode;
+  officialUrl: string;
+}
+

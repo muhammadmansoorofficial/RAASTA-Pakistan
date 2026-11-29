@@ -210,10 +210,42 @@ export interface TranslationBundle {
     homeSectionTitle: string;
     homeSectionSubtitle: string;
   };
+  coursesSection: {
+    heroKicker: string;
+    heroTitle: string;
+    heroSubtitle: string;
+    primaryCta: string;
+    secondaryCta: string;
+    platformsTitle: string;
+    platformsSubtitle: string;
+    platformTypeLabel: string;
+    visitPlatform: string;
+    aggregatorTitle: string;
+    aggregatorSubtitle: string;
+    modeFilterLabel: string;
+    modes: {
+      All: string;
+      Online: string;
+      Physical: string;
+      Hybrid: string;
+      'Not specified': string;
+    };
+    providerLabel: string;
+    modeLabel: string;
+    howToApplyLabel: string;
+    lastDateLabel: string;
+    publishedUpdatedLabel: string;
+    registrationLinkLabel: string;
+    notSpecified: string;
+    emptyLiveCourses: string;
+  };
   footer: {
     mission: string;
     demoNote: string;
     sindhFocus: string;
+    servicesHeading: string;
+    toolsHeading: string;
+    disclaimerBadge: string;
   };
 }
 
@@ -495,10 +527,46 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       homeSectionTitle: 'Latest National Updates',
       homeSectionSubtitle: 'Verified official announcements synced from federal and provincial portals.',
     },
+    coursesSection: {
+      heroKicker: 'Education & Free Skills Portal · Bilingual EN / اردو',
+      heroTitle: 'Free Education & Trusted Guidance for Every Pakistani',
+      heroSubtitle:
+        'Navigate free courses, scholarships, government jobs, and NADRA documents in Urdu & English. Get verified access to HEC Coursera, Khan Academy, and DigiSkills — all in one place.',
+      primaryCta: 'Explore Free Courses',
+      secondaryCta: 'Browse Document Guides',
+      platformsTitle: 'Official Learning Platforms',
+      platformsSubtitle:
+        'Permanent official institutional portals for self-paced learning and program enrollment—kept separate from time-sensitive live announcements below.',
+      platformTypeLabel: 'Official Portal',
+      visitPlatform: 'Open Official Portal',
+      aggregatorTitle: 'Live Course & Training Announcements',
+      aggregatorSubtitle:
+        'Verified course announcements, free training cohorts, and official notices synced from monitored Pakistani feeds and approved submissions.',
+      modeFilterLabel: 'Delivery Mode',
+      modes: {
+        All: 'All Modes',
+        Online: 'Online',
+        Physical: 'Physical',
+        Hybrid: 'Hybrid',
+        'Not specified': 'Not specified',
+      },
+      providerLabel: 'Provider',
+      modeLabel: 'Mode',
+      howToApplyLabel: 'How to Apply',
+      lastDateLabel: 'Last Date',
+      publishedUpdatedLabel: 'Published / Updated',
+      registrationLinkLabel: 'Official Registration Link',
+      notSpecified: 'Not specified',
+      emptyLiveCourses: 'No verified live course announcements match your current filters.',
+    },
     footer: {
       mission: 'RAASTA Pakistan · Clear public guidance for every citizen.',
-      demoNote: 'Live verified sources only · Always confirm final forms on the linked official portal.',
+      demoNote:
+        'Live verified sources only · Always confirm final application forms and deadlines on the linked official portal.',
       sindhFocus: 'Starting in Sindh · Serving All Pakistan',
+      servicesHeading: 'Citizen Opportunities',
+      toolsHeading: 'Guides & Public Services',
+      disclaimerBadge: 'Independent Citizen Information Portal · Zero Middlemen · No Application Fees Charged',
     },
   },
   ur: {
@@ -773,10 +841,46 @@ export const TRANSLATIONS: Record<Language, TranslationBundle> = {
       homeSectionTitle: 'تازہ ترین قومی اپ ڈیٹس',
       homeSectionSubtitle: 'وفاقی اور صوبائی سرکاری پورٹلز سے تصدیق شدہ اعلانات۔',
     },
+    coursesSection: {
+      heroKicker: 'تعلیم اور مفت ہنر پورٹل · اردو اور انگریزی',
+      heroTitle: 'ہر پاکستانی کے لیے مفت تعلیم اور مستند رہنمائی',
+      heroSubtitle:
+        'اردو اور انگریزی میں مفت کورسز، اسکالرشپس، سرکاری ملازمتیں اور نادرا دستاویزات کی رہنمائی حاصل کریں۔ ایچ ای سی کورسرا، خان اکیڈمی اور ڈیجی اسکلز تک تصدیق شدہ رسائی ایک ہی جگہ پر۔',
+      primaryCta: 'مفت کورسز دیکھیں',
+      secondaryCta: 'دستاویزات کی رہنمائی دیکھیں',
+      platformsTitle: 'مستند سرکاری و تعلیمی لرننگ پلیٹ فارمز',
+      platformsSubtitle:
+        'خودکار آن لائن سیکھنے اور مستقل رجسٹریشن کے لیے تصدیق شدہ سرکاری پورٹلز — نیچے دیے گئے وقت کے پابند لائیو اعلانات سے الگ۔',
+      platformTypeLabel: 'آفیشل پورٹل',
+      visitPlatform: 'آفیشل پورٹل کھولیں',
+      aggregatorTitle: 'لائیو کورسز اور تربیتی اعلانات',
+      aggregatorSubtitle:
+        'مستند پاکستانی فیڈز اور منظور شدہ سرکاری ذرائع سے حاصل کردہ مفت کورسز اور تربیتی پروگراموں کی تازہ فہرست۔',
+      modeFilterLabel: 'طریقہ تدریس',
+      modes: {
+        All: 'تمام طریقے',
+        Online: 'آن لائن (Online)',
+        Physical: 'فزیکل / کیمپس',
+        Hybrid: 'ہائبرڈ (آن لائن و فزیکل)',
+        'Not specified': 'درج نہیں',
+      },
+      providerLabel: 'ادارہ / فراہم کنندہ',
+      modeLabel: 'موڈ (طریقہ)',
+      howToApplyLabel: 'درخواست دینے کا طریقہ',
+      lastDateLabel: 'آخری تاریخ',
+      publishedUpdatedLabel: 'اشاعت / اپ ڈیٹ کی تاریخ',
+      registrationLinkLabel: 'آفیشل رجسٹریشن لنک',
+      notSpecified: 'درج نہیں',
+      emptyLiveCourses: 'آپ کے منتخب کردہ فلٹرز کے مطابق کوئی لائیو کورس اعلان موجود نہیں ہے۔',
+    },
     footer: {
       mission: 'راستہ پاکستان · ہر شہری کے لیے آسان اور مستند رہنمائی۔',
-      demoNote: 'صرف مستند لائیو ذرائع · حتمی درخواست کے لیے ہمیشہ اصل سرکاری پورٹل دیکھیں۔',
+      demoNote:
+        'صرف مستند لائیو ذرائع · حتمی فارم اور آخری تاریخ کے لیے ہمیشہ اصل سرکاری پورٹل ملاحظہ کریں۔',
       sindhFocus: 'سندھ سے آغاز · پورے پاکستان کے لیے',
+      servicesHeading: 'شہری مواقع اور اپ ڈیٹس',
+      toolsHeading: 'رہنمائی اور عوامی خدمات',
+      disclaimerBadge: 'آزاد عوامی معلوماتی پورٹل · کوئی ایجنٹ نہیں · کوئی فیس وصول نہیں کی جاتی',
     },
   },
 };

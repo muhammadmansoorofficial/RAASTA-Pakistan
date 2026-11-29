@@ -15,6 +15,7 @@ import { Layout } from './components/Layout';
 import { HomePage } from './components/HomePage';
 import { UpdatesPage } from './components/UpdatesPage';
 import { OpportunitiesPage } from './components/OpportunitiesPage';
+import { FreeCoursesPage } from './components/FreeCoursesPage';
 import { DocumentGuidesPage } from './components/DocumentGuidesPage';
 import { CalculatorsPage } from './components/CalculatorsPage';
 import { ReportProblemPage } from './components/ReportProblemPage';
@@ -172,17 +173,14 @@ export default function App() {
 
       {(activePage === 'scholarships' ||
         activePage === 'jobs' ||
-        activePage === 'internships' ||
-        activePage === 'courses') && (
+        activePage === 'internships') && (
         <OpportunitiesPage
           category={
             activePage === 'scholarships'
               ? 'scholarship'
               : activePage === 'jobs'
                 ? 'job'
-                : activePage === 'internships'
-                  ? 'internship'
-                  : 'course'
+                : 'internship'
           }
           language={language}
           t={t}
@@ -193,6 +191,18 @@ export default function App() {
           error={error}
           onRetry={() => void fetchPublicData()}
           onSwitchCategory={(page) => {
+            setActivePage(page);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
+      {activePage === 'courses' && (
+        <FreeCoursesPage
+          language={language}
+          t={t}
+          province={province}
+          onNavigate={(page) => {
             setActivePage(page);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}

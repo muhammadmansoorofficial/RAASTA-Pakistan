@@ -116,25 +116,79 @@ export function computeContentHash(title: string, content: string, deadline: str
   return crypto.createHash('sha256').update(norm).digest('hex').slice(0, 24);
 }
 
-function detectCategoryDeterministic(text: string, fallback: UpdateCategory): UpdateCategory {
-  const lower = text.toLowerCase();
-  if (/\b(nadra|pak-id|cnic|b-form|crc|family registration|frcs?)\b/.test(lower)) return 'nadra_updates';
-  if (/\b(police recruitment|police jobs|constable recruitment|sindh police|punjab police|kp police)\b/.test(lower))
+const FALSE_POSITIVE_COURSE_PHRASES_REGEX =
+  /\b(?:of|on|in|due|full)\s+course\b|\bcourse\s+books?\b|\bgolf\s+course\b|\bpma\s+long\s+course\b/gi;
+
+function sanitizeForCourseCheck(text: string): string {
+  return text.replace(FALSE_POSITIVE_COURSE_PHRASES_REGEX, ' ');
+}
+
+function matchCategoryInSlice(rawSlice: string): UpdateCategory | null {
+  const lower = rawSlice.toLowerCase();
+  const courseSlice = sanitizeForCourseCheck(lower);
+
+  if (/\b(nadra|pak-id|cnic|b-form|crc|family registration|frcs?)\b/.test(lower)) {
+    return 'nadra_updates';
+  }
+  if (/\b(police recruitment|police jobs|constable recruitment|sindh police|punjab police|kp police)\b/.test(lower)) {
     return 'police_recruitment';
-  if (/\b(join pak army|join pak navy|join paf|pma long course|armed forces recruitment|cadet induction)\b/.test(lower))
+  }
+  if (/\b(join pak army|join pak navy|join paf|pma long course|armed forces recruitment|cadet induction)\b/.test(lower)) {
     return 'armed_forces';
-  if (/\b(scholarship|scholarships|financial aid|tuition grant|ehsaas undergraduate|seef|peef|hec scholarship)\b/.test(lower))
-    return 'scholarships';
-  if (/\b(admission|admissions|entry test|merit list|undergraduate intake|fall semester|spring semester)\b/.test(lower))
-    return 'university_admissions';
-  if (/\b(free course|vocational training|navttc|digiskills|tevta|skill training|certification batch)\b/.test(lower))
+  }
+  if (
+    /\b(free\s+(?:technical\s+|online\s+|short\s+)?courses?|courses?|trainings?|bootcamps?|certifications?|online\s+learning|digiskills|coursera|dlsei|skill\s+development|skills?\s+training|vocational\s+training|navttc|tevta)\b/.test(
+      courseSlice,
+    )
+  ) {
     return 'free_courses';
-  if (/\b(bisp|benazir income|taleemi wazaif|kafalat|govt scheme|relief package|solar scheme)\b/.test(lower))
+  }
+  if (
+    /\b(laptop\s+scheme|scholarships?|stipends?|financial\s+aid|tuition\s+grant|ehsaas\s+undergraduate|seef|peef|hec\s+scholarship)\b/.test(
+      lower,
+    )
+  ) {
+    return 'scholarships';
+  }
+  if (/\b(admissions?|entry\s+test|merit\s+list|undergraduate\s+intake|fall\s+semester|spring\s+semester)\b/.test(lower)) {
+    return 'university_admissions';
+  }
+  if (/\b(bisp|benazir\s+income|taleemi\s+wazaif|kafalat|govt\s+scheme|relief\s+package|solar\s+scheme)\b/.test(lower)) {
     return 'gov_schemes';
-  if (/\b(fpsc|spsc|ppsc|kppsc|bpsc|njp|government jobs?|govt jobs?|vacancies|bps-\d+|recruitment drive)\b/.test(lower))
+  }
+  if (/\b(fpsc|spsc|ppsc|kppsc|bpsc|njp|government\s+jobs?|govt\s+jobs?|vacancies|bps-\d+|recruitment\s+drive)\b/.test(lower)) {
     return 'gov_jobs';
-  if (/\b(domicile|prc|passport renewal|driving license|vehicle tax|e-services|birth certificate|citizen service)\b/.test(lower))
+  }
+  if (/\b(domicile|prc|passport\s+renewal|driving\s+license|vehicle\s+tax|e-services|birth\s+certificate|citizen\s+service)\b/.test(lower)) {
     return 'citizen_services';
+  }
+  return null;
+}
+
+export function detectCategoryDeterministic(text: string, fallback: UpdateCategory): UpdateCategory {
+  const lines = text.split('\n');
+  const titlePart = lines[0] || '';
+  const bodyPart = lines.slice(1).join(' ');
+
+  // Check headline/title first so scholarships, courses, or jobs in titles take precedence
+  // over incidental mentions inside article bodies (e.g. a district news story mentioning scholarships).
+  const titleMatch = matchCategoryInSlice(titlePart);
+  if (titleMatch) {
+    return titleMatch;
+  }
+
+  // For general news RSS feeds (fallback === 'rss_news'), keep articles whose headlines
+  // are general news in 'rss_news' rather than letting passing body mentions pollute
+  // Scholarships, Free Courses, or Jobs.
+  if (fallback === 'rss_news') {
+    return 'rss_news';
+  }
+
+  const fullMatch = matchCategoryInSlice(`${titlePart}\n${bodyPart}`);
+  if (fullMatch) {
+    return fullMatch;
+  }
+
   return VALID_CATEGORIES.includes(fallback) ? fallback : 'public_announcements';
 }
 

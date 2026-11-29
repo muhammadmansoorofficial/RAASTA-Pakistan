@@ -439,7 +439,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
   if (loading && !stats) {
     return (
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-sm text-slate-600 dark:text-slate-400">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-8 text-center text-sm text-slate-600 dark:text-slate-400">
         Loading National Update Engine...
       </div>
     );
@@ -451,7 +451,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
   return (
     <div className="space-y-6">
       {/* Sync Header Bar & Manual Sync Now */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             RAASTA National Update Engine Control
@@ -523,49 +523,49 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* 8-Card National Update Engine KPI Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Sources Monitored</p>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {stats?.totalSources ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Working Sources</p>
           <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-400 mt-1">
             {stats?.workingSources ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Sources with Errors</p>
           <p className="text-2xl font-bold text-red-700 dark:text-red-400 mt-1">
             {stats?.errorSources ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">New Detected</p>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {stats?.newAnnouncementsDetected ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Auto-Published</p>
           <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-400 mt-1">
             {stats?.autoPublishedPosts ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Pending Verification</p>
           <p className="text-2xl font-bold text-amber-700 dark:text-amber-400 mt-1">
             {stats?.pendingVerification ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Expired Updates</p>
           <p className="text-2xl font-bold text-slate-700 dark:text-slate-300 mt-1">
             {stats?.expiredAnnouncements ?? 0}
           </p>
         </div>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Duplicates Skipped</p>
           <p className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {stats?.duplicateAnnouncements ?? 0}
@@ -575,7 +575,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* Sub-navigation */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg flex flex-wrap gap-1">
+        <div className="p-1.5 bg-emerald-950/5 dark:bg-slate-800/80 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-700 rounded-xl flex flex-wrap gap-1.5">
           {(
             [
               { id: 'queue', label: `Updates Queue (${updates.length})` },
@@ -588,10 +588,10 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
               key={item.id}
               type="button"
               onClick={() => setSubView(item.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                 subView === item.id
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-white/95 dark:bg-slate-950/90 text-emerald-800 dark:text-emerald-400 border-emerald-700/20 dark:border-emerald-700/40'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               {item.label}
@@ -631,8 +631,8 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
                 onClick={() => setStatusFilter(st)}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer ${
                   statusFilter === st
-                    ? 'bg-slate-900 dark:bg-emerald-700 text-white border-slate-900 dark:border-emerald-700'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    ? 'bg-emerald-700 text-white border-emerald-700'
+                    : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-300 border-emerald-900/15 dark:border-slate-700 hover:bg-emerald-50/70 dark:hover:bg-slate-800'
                 }`}
               >
                 {st.replace('_', ' ').toUpperCase()}
@@ -640,7 +640,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
             ))}
           </div>
 
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl divide-y divide-emerald-900/10 dark:divide-slate-800">
             {visibleUpdates.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 No updates match this verification filter.
@@ -757,7 +757,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* Sub-view 2: Monitored Official Sources */}
       {subView === 'sources' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl divide-y divide-emerald-900/10 dark:divide-slate-800">
           {sources.map((src) => (
             <div
               key={src.id}
@@ -847,7 +847,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
       {subView === 'ingest' && (
         <form
           onSubmit={handleIngestSubmit}
-          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4"
+          className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
@@ -858,14 +858,14 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
                 Runs deterministic rule-based extraction, duplicate hash check, deadline change detection, expiry check, and validation rules.
               </p>
             </div>
-            <div className="p-1 bg-slate-100 dark:bg-slate-800 rounded-lg flex items-center gap-1">
+            <div className="p-1 bg-emerald-950/5 dark:bg-slate-800/80 border border-emerald-900/10 dark:border-slate-700 rounded-lg flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setIngestMode('single')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
+                className={`px-3 py-1 text-xs font-semibold rounded-md border cursor-pointer ${
                   ingestMode === 'single'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white/95 dark:bg-slate-950/90 text-emerald-800 dark:text-emerald-400 border-emerald-700/20'
+                    : 'border-transparent text-slate-600 dark:text-slate-400'
                 }`}
               >
                 Single Notice
@@ -873,10 +873,10 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
               <button
                 type="button"
                 onClick={() => setIngestMode('feed')}
-                className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer ${
+                className={`px-3 py-1 text-xs font-semibold rounded-md border cursor-pointer ${
                   ingestMode === 'feed'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white/95 dark:bg-slate-950/90 text-emerald-800 dark:text-emerald-400 border-emerald-700/20'
+                    : 'border-transparent text-slate-600 dark:text-slate-400'
                 }`}
               >
                 RSS / Atom / JSON Feed
@@ -1012,7 +1012,7 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* Sub-view 4: Audit Log */}
       {subView === 'audit' && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="bg-white/75 dark:bg-slate-900/75 backdrop-blur-sm border border-emerald-900/10 dark:border-slate-800 rounded-2xl divide-y divide-emerald-900/10 dark:divide-slate-800">
           {auditLogs.map((log) => (
             <div key={log.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="space-y-0.5">
@@ -1032,8 +1032,8 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* Add / Edit Monitored Source Modal */}
       {sourceModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-900/15 dark:border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {sourceForm.id ? 'Edit Monitored Source' : 'Add Official Monitored Source'}
@@ -1188,8 +1188,8 @@ export const AdminEnginePanel: React.FC<AdminEnginePanelProps> = ({ token, onDat
 
       {/* Edit National Update Modal */}
       {editingUpdate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-emerald-900/15 dark:border-slate-700 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Edit National Update

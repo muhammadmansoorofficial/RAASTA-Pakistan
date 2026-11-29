@@ -9,8 +9,11 @@ import type {
   Opportunity,
   ProblemReport,
   SyncEngineState,
+  UpdateCategory,
 } from '../src/types.ts';
+import { ENGINE_SEED_SOURCES } from './engineSeed.ts';
 import { SEED_DATA, type AdminCredential } from './seedData.ts';
+import { detectCategoryDeterministic } from './updateProcessor.ts';
 
 export type NeonSql = NeonQueryFunction<false, false>;
 
@@ -749,13 +752,15 @@ export async function ensurePgSchemaAndSeed(
   // Fast-path check on already-initialized databases: 1 HTTP round-trip instead of 26+
   try {
     const applied = await sql.query(
-      `SELECT version FROM schema_migrations WHERE version IN ('001_initial_schema', '002_initial_seed', '003_live_rss_and_demo_cleanup')`,
+      `SELECT version FROM schema_migrations WHERE version IN ('001_initial_schema', '002_initial_seed', '003_live_rss_and_demo_cleanup', '004_reclassify_updates_categories')`,
     );
     const versions = new Set(applied.map((r) => String(r.version)));
     if (
       versions.has('001_initial_schema') &&
       (options.skipDefaultSeed ||
-        (versions.has('002_initial_seed') && versions.has('003_live_rss_and_demo_cleanup')))
+        (versions.has('002_initial_seed') &&
+          versions.has('003_live_rss_and_demo_cleanup') &&
+          versions.has('004_reclassify_updates_categories')))
     ) {
       return;
     }
@@ -879,6 +884,70 @@ export async function ensurePgSchemaAndSeed(
     await sql.query(
       `INSERT INTO schema_migrations (version, name)
        VALUES ('003_live_rss_and_demo_cleanup', 'Remove demo records, purge compromised feed entries, and add live Pakistani RSS feeds')
+       ON CONFLICT (version) DO NOTHING`,
+    );
+  }
+
+  const reclassifyMigration = await sql.query(
+    `SELECT version FROM schema_migrations WHERE version = '004_reclassify_updates_categories' LIMIT 1`,
+  );
+
+  if (reclassifyMigration.length === 0) {
+    const sourceRows = await sql.query(
+      `SELECT id, category_default FROM monitored_sources`,
+    );
+    const sourceCategoryMap = new Map<string, UpdateCategory>();
+    for (const s of ENGINE_SEED_SOURCES) {
+      sourceCategoryMap.set(s.id, s.categoryDefault);
+    }
+    for (const row of sourceRows) {
+      const sid = String(row.id ?? '');
+      const cat = String(row.category_default ?? '') as UpdateCategory;
+      if (sid && cat) {
+        sourceCategoryMap.set(sid, cat);
+      }
+    }
+
+    const updateRows = await sql.query(
+      `SELECT id, source_id, category, title_en, summary_en FROM national_updates`,
+    );
+
+    let reclassifiedCount = 0;
+    for (const row of updateRows) {
+      const id = String(row.id);
+      const sourceId = String(row.source_id ?? '');
+      const currentCategory = String(row.category ?? 'public_announcements') as UpdateCategory;
+      const fallback = sourceCategoryMap.get(sourceId) ?? currentCategory;
+      const combinedText = `${String(row.title_en ?? '')}\n${String(row.summary_en ?? '')}`;
+      const nextCategory = detectCategoryDeterministic(combinedText, fallback);
+
+      if (nextCategory !== currentCategory) {
+        await sql.query(
+          `UPDATE national_updates SET category = $1 WHERE id = $2`,
+          [nextCategory, id],
+        );
+        reclassifiedCount += 1;
+      }
+    }
+
+    await sql.query(
+      `UPDATE sync_engine_state
+       SET new_announcements_detected = (SELECT COUNT(*)::int FROM national_updates),
+           auto_published_count = (SELECT COUNT(*)::int FROM national_updates WHERE status IN ('auto_published', 'approved'))
+       WHERE id = 'default'`,
+    );
+
+    await pgInsertAuditLog(sql, {
+      id: `audit-mig-004-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      actor: 'ingest_pipeline',
+      action: 'sync_completed',
+      detail: `Migration 004: Re-evaluated ${updateRows.length} historical updates and updated ${reclassifiedCount} mismatched categories with 0 deletions.`,
+    });
+
+    await sql.query(
+      `INSERT INTO schema_migrations (version, name)
+       VALUES ('004_reclassify_updates_categories', 'Re-run deterministic category classifier on existing national_updates without deleting data')
        ON CONFLICT (version) DO NOTHING`,
     );
   }
